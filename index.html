@@ -3,40 +3,51 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>3D Car Game</title>
+  <title>3D City Car Game</title>
   <style>
-    body { margin: 0; overflow: hidden; user-select: none; background: #87ceeb; }
-    #info {
+    body { margin: 0; overflow: hidden; user-select: none; background: #1a2536; }
+    #ui {
       position: absolute; top: 10px; left: 10px; z-index: 10;
-      color: white; font-family: sans-serif; background: rgba(0,0,0,0.6); padding: 10px; border-radius: 5px;
+      color: white; font-family: sans-serif; background: rgba(0,0,0,0.65);
+      padding: 12px; border-radius: 8px; display: flex; flex-direction: column; gap: 8px;
     }
+    #modeBtn {
+      padding: 8px 12px; font-size: 14px; font-weight: bold;
+      background: #ffaa00; color: #111; border: none; border-radius: 5px; cursor: pointer;
+    }
+    #speedometer { font-size: 18px; font-weight: bold; color: #00ffcc; }
     #controls {
       position: absolute; bottom: 20px; right: 20px; display: flex; gap: 10px; z-index: 10;
     }
-    button {
+    .ctrl-btn {
       width: 60px; height: 60px; font-size: 24px; background: rgba(255,255,255,0.85);
       border: none; border-radius: 10px; cursor: pointer; touch-action: manipulation;
     }
-    button:active { background: #ffaa00; }
+    .ctrl-btn:active { background: #ffaa00; }
   </style>
 </head>
 <body>
-  <div id="info">操作: 画面を1回クリックして「W A S D」または「矢印キー」</div>
+  <div id="ui">
+    <div>操作: WASD / 矢印キー / 右下ボタン</div>
+    <div id="speedometer">速度: 0 km/h</div>
+    <button id="modeBtn">昼 / 夜 切り替え</button>
+  </div>
 
   <div id="controls">
-    <button id="left">◀</button>
-    <button id="up">▲</button>
-    <button id="down">▼</button>
-    <button id="right">▶</button>
+    <button class="ctrl-btn" id="left">◀</button>
+    <button class="ctrl-btn" id="up">▲</button>
+    <button class="ctrl-btn" id="down">▼</button>
+    <button class="ctrl-btn" id="right">▶</button>
   </div>
 
   <script type="module">
-    // すでにGitHubにアップ済みの three.module.js を直接読み込む
     import * as THREE from './three.module.js';
 
+    // 1. シーン・カメラ・レンダラー
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x87ceeb, 40, 180);
+    let isNight = true;
+    scene.background = new THREE.Color(0x0b132b);
+    scene.fog = new THREE.Fog(0x0b132b, 50, 220);
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -44,32 +55,129 @@
     renderer.shadowMap.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    // ライト
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    // 2. ライト（昼・夜切り替え用）
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
     scene.add(ambientLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-    dirLight.position.set(20, 40, 20);
+    const dirLight = new THREE.DirectionalLight(0x88aaff, 0.6);
+    dirLight.position.set(50, 100, 50);
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    // 地面
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0x2c2c2c })
+    // 3. 都市の地面と道路網の生成
+    const citySize = 480;
+    const blockStep = 60; // 道路のマス目間隔
+    const roadWidth = 14;
+
+    // ベース地面（歩道・コンクリート色）
+    const baseGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(citySize, citySize),
+      new THREE.MeshStandardMaterial({ color: 0x4a4e54 })
     );
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    scene.add(ground);
+    baseGround.rotation.x = -Math.PI / 2;
+    baseGround.receiveShadow = true;
+    scene.add(baseGround);
 
-    const grid = new THREE.GridHelper(400, 80, 0xffffff, 0x444444);
-    scene.add(grid);
+    // 道路と白線・横断歩道の生成
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e2024 });
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xffcc00 });
+    const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-    // 車（スポーツカー風）
+    for (let pos = -citySize / 2 + blockStep; pos < citySize / 2; pos += blockStep) {
+      // 東西の道路
+      const roadH = new THREE.Mesh(new THREE.PlaneGeometry(citySize, roadWidth), roadMat);
+      roadH.rotation.x = -Math.PI / 2;
+      roadH.position.set(0, 0.02, pos);
+      scene.add(roadH);
+
+      // 南北の道路
+      const roadV = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, citySize), roadMat);
+      roadV.rotation.x = -Math.PI / 2;
+      roadV.position.set(pos, 0.03, 0);
+      scene.add(roadV);
+
+      // 黄色いセンターライン
+      const lineH = new THREE.Mesh(new THREE.PlaneGeometry(citySize, 0.3), yellowLineMat);
+      lineH.rotation.x = -Math.PI / 2;
+      lineH.position.set(0, 0.04, pos);
+      scene.add(lineH);
+
+      const lineV = new THREE.Mesh(new THREE.PlaneGeometry(0.3, citySize), yellowLineMat);
+      lineV.rotation.x = -Math.PI / 2;
+      lineV.position.set(pos, 0.04, 0);
+      scene.add(lineV);
+    }
+
+    // 4. 窓付きビルのテクスチャを自動生成する関数
+    function createBuildingTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#1c2533';
+      ctx.fillRect(0, 0, 128, 256);
+
+      for (let y = 12; y < 245; y += 20) {
+        for (let x = 12; x < 115; x += 22) {
+          // ランダムに窓の明かりをつける
+          const lit = Math.random() > 0.35;
+          ctx.fillStyle = lit ? (Math.random() > 0.2 ? '#ffeaa7' : '#74b9ff') : '#0f151e';
+          ctx.fillRect(x, y, 12, 12);
+        }
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const buildingTex = createBuildingTexture();
+    const buildings = []; // 当たり判定用リスト
+
+    // 区画（ブロック）ごとにビルと街灯を配置
+    const poleGeo = new THREE.CylinderGeometry(0.15, 0.2, 7, 8);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+    const lampGeo = new THREE.SphereGeometry(0.4, 8, 8);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff0aa });
+
+    for (let x = -citySize / 2 + blockStep / 2; x < citySize / 2; x += blockStep) {
+      for (let z = -citySize / 2 + blockStep / 2; z < citySize / 2; z += blockStep) {
+        // 区画の中に2〜4棟のビルを建てる
+        const subOffsets = [[-11, -11], [11, -11], [-11, 11], [11, 11]];
+        subOffsets.forEach(([ox, oz]) => {
+          const w = 14 + Math.random() * 6;
+          const d = 14 + Math.random() * 6;
+          const h = 18 + Math.random() * 55; // 高層ビルから中層ビルまで
+
+          const bMat = new THREE.MeshStandardMaterial({
+            map: buildingTex,
+            color: new THREE.Color().setHSL(0.6, 0.15, 0.6 + Math.random() * 0.4)
+          });
+          const building = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+          building.position.set(x + ox, h / 2, z + oz);
+          building.castShadow = true;
+          building.receiveShadow = true;
+          scene.add(building);
+
+          // 当たり判定用に座標とサイズを保存
+          buildings.push({ x: x + ox, z: z + oz, halfW: w / 2 + 1.2, halfD: d / 2 + 2.2 });
+        });
+
+        // 交差点付近に街灯を設置
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(x + 21, 3.5, z + 21);
+        const lamp = new THREE.Mesh(lampGeo, lampMat);
+        lamp.position.set(x + 21, 7.1, z + 21);
+        scene.add(pole, lamp);
+      }
+    }
+
+    // 5. スポーツカーの作成（初期位置は交差点の道路上）
     const car = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe60000, metalness: 0.4, roughness: 0.3 });
+    car.position.set(-citySize / 2 + blockStep, 0, -citySize / 2 + blockStep);
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe60000, metalness: 0.5, roughness: 0.25 });
     const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 4.4), bodyMat);
     lowerBody.position.y = 0.55;
-    lowerBody.castShadow = true;
     car.add(lowerBody);
 
     const nose = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.4, 1.2), bodyMat);
@@ -85,13 +193,21 @@
     wing.position.set(0, 1.15, 2.0);
     car.add(wing);
 
+    // 実際に前方を照らすヘッドライト（SpotLight）
+    const headLight = new THREE.SpotLight(0xffffee, 2.5, 60, Math.PI / 5, 0.4, 1);
+    headLight.position.set(0, 1.0, -2.0);
+    const lightTarget = new THREE.Object3D();
+    lightTarget.position.set(0, 0.2, -20);
+    car.add(headLight, lightTarget);
+    headLight.target = lightTarget;
+
+    // ヘッドライトの見た目
     const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffaa });
-    const headLightL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.1), lightMat);
-    headLightL.position.set(-0.7, 0.55, -2.6);
-    car.add(headLightL);
-    const headLightR = headLightL.clone();
-    headLightR.position.x = 0.7;
-    car.add(headLightR);
+    const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.1), lightMat);
+    hlL.position.set(-0.7, 0.55, -2.6);
+    const hlR = hlL.clone();
+    hlR.position.x = 0.7;
+    car.add(hlL, hlR);
 
     // タイヤ4つ
     const wheels = [];
@@ -106,16 +222,25 @@
     });
     scene.add(car);
 
-    // 障害物
-    const boxGeo = new THREE.BoxGeometry(2, 2, 2);
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0xffaa00 });
-    for (let i = 0; i < 50; i++) {
-      const obstacle = new THREE.Mesh(boxGeo, boxMat);
-      obstacle.position.set((Math.random() - 0.5) * 320, 1, (Math.random() - 0.5) * 320);
-      if (obstacle.position.length() > 15) scene.add(obstacle);
-    }
+    // 6. 昼・夜切り替えボタンの処理
+    document.getElementById('modeBtn').addEventListener('click', () => {
+      isNight = !isNight;
+      if (isNight) {
+        scene.background.setHex(0x0b132b);
+        scene.fog.color.setHex(0x0b132b);
+        ambientLight.intensity = 0.35;
+        dirLight.intensity = 0.6;
+        headLight.intensity = 2.5;
+      } else {
+        scene.background.setHex(0x87ceeb);
+        scene.fog.color.setHex(0x87ceeb);
+        ambientLight.intensity = 0.85;
+        dirLight.intensity = 1.1;
+        headLight.intensity = 0;
+      }
+    });
 
-    // 操作
+    // 7. 操作システム
     const keys = {};
     window.addEventListener('keydown', (e) => keys[e.code] = true);
     window.addEventListener('keyup', (e) => keys[e.code] = false);
@@ -124,6 +249,7 @@
       const btn = document.getElementById(id);
       btn.addEventListener('mousedown', () => keys[code] = true);
       btn.addEventListener('mouseup', () => keys[code] = false);
+      btn.addEventListener('mouseleave', () => keys[code] = false);
       btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[code] = true; });
       btn.addEventListener('touchend', () => keys[code] = false);
     };
@@ -138,12 +264,15 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    // 8. ゲームループ（走行・ビル衝突判定・スピードメーター）
     let speed = 0;
+    const speedDisplay = document.getElementById('speedometer');
+
     function animate() {
       requestAnimationFrame(animate);
 
-      if (keys['KeyW'] || keys['ArrowUp']) speed += 0.025;
-      if (keys['KeyS'] || keys['ArrowDown']) speed -= 0.025;
+      if (keys['KeyW'] || keys['ArrowUp']) speed += 0.035;
+      if (keys['KeyS'] || keys['ArrowDown']) speed -= 0.035;
       speed *= 0.96;
 
       if (Math.abs(speed) > 0.01) {
@@ -152,13 +281,41 @@
       }
 
       wheels.forEach(w => w.rotation.x -= speed * 1.5);
-      car.position.x -= Math.sin(car.rotation.y) * speed;
-      car.position.z -= Math.cos(car.rotation.y) * speed;
 
-      const cameraOffset = new THREE.Vector3(0, 4.5, 9.5);
+      // 次の移動先を計算
+      const nextX = car.position.x - Math.sin(car.rotation.y) * speed;
+      const nextZ = car.position.z - Math.cos(car.rotation.y) * speed;
+
+      // ビルとの衝突チェック
+      let hit = false;
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        if (Math.abs(nextX - b.x) < b.halfW && Math.abs(nextZ - b.z) < b.halfD) {
+          hit = true;
+          break;
+        }
+      }
+
+      // 都市の外周壁チェック
+      const limit = citySize / 2 - 4;
+      if (Math.abs(nextX) > limit || Math.abs(nextZ) > limit) hit = true;
+
+      if (!hit) {
+        car.position.x = nextX;
+        car.position.z = nextZ;
+      } else {
+        speed = -speed * 0.4; // ぶつかったら少し跳ね返る
+      }
+
+      // スピードメーター更新（時速風表示）
+      const kmh = Math.round(Math.abs(speed) * 140);
+      speedDisplay.innerText = `速度: ${kmh} km/h`;
+
+      // カメラ追尾
+      const cameraOffset = new THREE.Vector3(0, 4.2, 9.0);
       cameraOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), car.rotation.y);
       camera.position.copy(car.position).add(cameraOffset);
-      camera.lookAt(car.position.x, car.position.y + 1, car.position.z);
+      camera.lookAt(car.position.x, car.position.y + 1.2, car.position.z);
 
       renderer.render(scene, camera);
     }
