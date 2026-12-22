@@ -84,7 +84,7 @@ export function createVehicle(type, colorHex, x, z, rotY, hasDriver = false) {
 
   function attachGlbModel(sourceModel) {
     const clone = sourceModel.clone();
-    clone.rotation.y = Math.PI; // 前向き（-Z方向）に合わせる
+    clone.rotation.y = Math.PI;
     clone.scale.set(1.9, 1.9, 1.9);
 
     clone.traverse((child) => {
@@ -92,7 +92,6 @@ export function createVehicle(type, colorHex, x, z, rotY, hasDriver = false) {
         child.castShadow = true;
         child.receiveShadow = true;
       }
-      // Kenneyモデルのタイヤパーツ（wheel-front / wheel-back）を検出して回転＆ステアリング可能にする
       if (child.name && child.name.toLowerCase().includes('wheel')) {
         if (child.name.toLowerCase().includes('front')) {
           const steerPivot = new THREE.Group();
