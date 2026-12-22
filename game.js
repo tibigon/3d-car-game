@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-import { createRealisticHuman, createVehicle } from './models.js';
+import { GLTFLoader } from './GLTFLoader.js';
 
 try {
   const scene = new THREE.Scene();
@@ -12,7 +12,7 @@ try {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   document.body.appendChild(renderer.domElement);
 
-  // 夕暮れのグラデーション空
+  // 夕暮れ空
   const skyCanvas = document.createElement('canvas');
   skyCanvas.width = 16; skyCanvas.height = 128;
   const sCtx = skyCanvas.getContext('2d');
@@ -34,7 +34,7 @@ try {
   sunLight.shadow.camera.top = 350; sunLight.shadow.camera.bottom = -350;
   scene.add(sunLight);
 
-  // 1. 超巨大オープンワールド地形（2400 x 2400）
+  // 広大な地形（2400 x 2400）
   const worldSize = 2400;
   function getTerrainHeight(x, z) {
     if (z > -450 && z < 450 && Math.abs(x) < 850) return 0;
@@ -61,13 +61,12 @@ try {
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);
 
-  // 広大な海面
   const oceanGeo = new THREE.PlaneGeometry(worldSize, 750, 48, 24);
   const ocean = new THREE.Mesh(oceanGeo, new THREE.MeshStandardMaterial({ color: 0x0a365c, roughness: 0.15, metalness: 0.85, transparent: true, opacity: 0.9 }));
   ocean.rotation.x = -Math.PI / 2; ocean.position.set(0, -1.5, 820);
   scene.add(ocean);
 
-  // 2. 広大な都市道路網
+  // 道路網
   const roadX = [-720, -540, -360, -180, 0, 180, 360, 540, 720];
   const roadZ = [-360, -180, 0, 180, 360];
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.8 });
@@ -127,116 +126,183 @@ try {
     }
   }
 
-  // 建物との当たり判定関数
   function checkBuildingCollision(x, z, margin) {
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
-      if (Math.abs(x - b.x) < b.halfW + margin && Math.abs(z - b.z) < b.halfD + margin) {
-        return true;
-      }
+      if (Math.abs(x - b.x) < b.halfW + margin && Math.abs(z - b.z) < b.halfD + margin) return true;
     }
     return false;
   }
 
-  // 3. プレイヤー人間＆歩行者NPC
-  const playerHuman = createRealisticHuman(0xc0392b, 0x1e272e, true);
+  // 人間モデル生成
+  function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
+    const root = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.55 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.8 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.85 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x2f3640, roughness: 0.5 });
+
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.42, 12), jacketMat);
+    chest.scale.set(1.25, 1, 0.72); chest.position.y = 1.24; chest.castShadow = true;
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.22, 12), pantsMat);
+    pelvis.scale.set(1.2, 1, 0.75); pelvis.position.y = 0.93;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 14), skinMat);
+    head.scale.set(0.9, 1.08, 0.96); head.position.y = 1.66; head.castShadow = true;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.175, 14, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+    hair.position.set(0, 1.68, 0.015); hair.rotation.x = -0.18;
+    root.add(chest, pelvis, head, hair);
+
+    const makeArm = (side) => {
+      const sp = new THREE.Group(); sp.position.set(side * 0.29, 1.41, 0);
+      const ua = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.28, 8), jacketMat); ua.position.y = -0.14;
+      const ep = new THREE.Group(); ep.position.set(0, -0.28, 0);
+      const fa = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.048, 0.26, 8), skinMat); fa.position.y = -0.13;
+      ep.add(fa); sp.add(ua, ep); root.add(sp);
+      return { shoulder: sp, elbow: ep };
+    };
+    const armL = makeArm(-1), armR = makeArm(1);
+
+    let pistolMesh = null, rifleMesh = null, muzzleFlash = null;
+    if (hasGun) {
+      const gMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.85, roughness: 0.2 });
+      pistolMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.24), gMat); pistolMesh.position.set(0, -0.26, -0.11);
+      rifleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.095, 0.62), gMat); rifleMesh.position.set(0, -0.26, -0.24); rifleMesh.visible = false;
+      muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffd000 }));
+      muzzleFlash.position.set(0, -0.26, -0.52); muzzleFlash.visible = false;
+      armR.elbow.add(pistolMesh, rifleMesh, muzzleFlash);
+    }
+
+    const makeLeg = (side) => {
+      const hp = new THREE.Group(); hp.position.set(side * 0.12, 0.84, 0);
+      const th = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.076, 0.38, 10), pantsMat); th.position.y = -0.19;
+      const kp = new THREE.Group(); kp.position.set(0, -0.38, 0);
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.38, 10), pantsMat); sh.position.y = -0.19;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.25), shoeMat); shoe.position.set(0, -0.4, -0.04);
+      kp.add(sh, shoe); hp.add(th, kp); root.add(hp);
+      return { hip: hp, knee: kp };
+    };
+    const legL = makeLeg(-1), legR = makeLeg(1);
+    return { group: root, armL, armR, legL, legR, pistolMesh, rifleMesh, muzzleFlash };
+  }
+
+  // Kenneyの3Dモデル（car.glb）読み込み＋タイヤ回転・ステアリング設定
+  const loader = new GLTFLoader();
+  let cachedCarModel = null;
+  loader.load('./car.glb', (gltf) => { cachedCarModel = gltf.scene; });
+
+  const allCars = [];
+  function spawnCar(type, colorHex, x, z, rotY, hasDriver) {
+    const root = new THREE.Group();
+    root.position.set(x, 0, z); root.rotation.y = rotY;
+    const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.6, roughness: 0.25 });
+    const mainBody = new THREE.Group();
+    const wheels = [], frontWheelPivots = [];
+
+    function attachModel(src) {
+      const clone = src.clone();
+      clone.rotation.y = Math.PI;
+      clone.scale.set(1.9, 1.9, 1.9);
+      clone.traverse((child) => {
+        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+        if (child.name && child.name.toLowerCase().includes('wheel')) {
+          if (child.name.toLowerCase().includes('front')) {
+            const sp = new THREE.Group();
+            sp.position.copy(child.position);
+            child.position.set(0, 0, 0);
+            child.parent.add(sp);
+            sp.add(child);
+            frontWheelPivots.push(sp);
+          }
+          wheels.push(child);
+        }
+      });
+      mainBody.add(clone);
+    }
+
+    if (cachedCarModel) attachModel(cachedCarModel);
+    else loader.load('./car.glb', (gltf) => attachModel(gltf.scene));
+
+    const doorPivotL = new THREE.Group();
+    root.add(mainBody, doorPivotL);
+
+    let driver = null;
+    if (hasDriver) {
+      driver = createHuman(Math.random() * 0xffffff, 0x1e272e, false);
+      driver.group.position.set(-0.4, 0.35, 0.1); driver.group.scale.setScalar(0.82);
+      root.add(driver.group);
+    }
+
+    scene.add(root);
+    const cData = {
+      root, mainBody, wheels, frontWheelPivots, steerAngle: 0, doorPivotL, paintMat,
+      driver, isNpc: hasDriver, name: type === 'police' ? 'パトカー' : 'カスタム車両',
+      maxSpeed: type === 'supercar' ? 0.052 : 0.042, speed: 0, hp: 120, maxHp: 120,
+      isDestroyed: false, doorOpenTimer: 0, baseSpeed: 0.28 + Math.random() * 0.14
+    };
+    allCars.push(cData);
+    return cData;
+  }
+
+  let currentCar = spawnCar('supercar', 0xd90429, 0, 0, 0, false);
+  let isDriving = true;
+
+  for (let i = 0; i < 32; i++) {
+    const isH = i % 2 === 0, dir = Math.random() > 0.5 ? 1 : -1;
+    const t = i % 3 === 0 ? 'police' : 'supercar';
+    if (isH) spawnCar(t, 0x1d3557, (Math.random() - 0.5) * 1400, roadZ[i % roadZ.length] + (dir === 1 ? 4.2 : -4.2), dir === 1 ? -Math.PI / 2 : Math.PI / 2, true);
+    else spawnCar(t, 0xf1faee, roadX[i % roadX.length] + (dir === 1 ? -4.2 : 4.2), (Math.random() - 0.5) * 700, dir === 1 ? Math.PI : 0, true);
+  }
+
+  // プレイヤー人間＆歩行者
+  const playerHuman = createHuman(0xc0392b, 0x1e272e, true);
   playerHuman.group.visible = false;
   scene.add(playerHuman.group);
 
   const pedestrians = [];
-  const shirtCols = [0x2980b9, 0x27ae60, 0xf39c12, 0x8e44ad, 0xe67e22, 0x16a085];
-  for (let i = 0; i < 28; i++) {
-    const ped = createRealisticHuman(shirtCols[i % shirtCols.length], 0x2c3e50, false);
+  const shirtCols = [0x2980b9, 0x27ae60, 0xf39c12, 0x8e44ad, 0xe67e22];
+  for (let i = 0; i < 24; i++) {
+    const ped = createHuman(shirtCols[i % shirtCols.length], 0x2c3e50, false);
     ped.group.position.set(roadX[i % roadX.length] + (Math.random() > 0.5 ? 11.5 : -11.5), 0.25, (Math.random() - 0.5) * 700);
     ped.group.rotation.y = Math.random() > 0.5 ? 0 : Math.PI;
     scene.add(ped.group);
     pedestrians.push({ human: ped, speed: 0.05 + Math.random() * 0.03, phase: Math.random() * 10, isDown: false, vel: new THREE.Vector3() });
   }
 
-  // 4. 車両配置
-  const allCars = [];
-  function spawnCar(type, color, x, z, rot, isNpc) {
-    const c = createVehicle(type, color, x, z, rot, isNpc);
-    scene.add(c.root);
-    allCars.push(c);
-    return c;
-  }
-
-  let currentCar = spawnCar('supercar', 0xd90429, 0, 0, 0, false);
-  let isDriving = true;
-
-  const vehicleConfigs = [
-    { type: 'supercar', color: 0x1d3557 },
-    { type: 'suv', color: 0xf1faee },
-    { type: 'police', color: 0x111111 },
-    { type: 'truck', color: 0xd97706 },
-    { type: 'supercar', color: 0xffb703 },
-    { type: 'suv', color: 0x2b2d42 },
-    { type: 'truck', color: 0x2d6a4f }
-  ];
-
-  for (let i = 0; i < 36; i++) {
-    const cfg = vehicleConfigs[i % vehicleConfigs.length];
-    const isH = i % 2 === 0;
-    const dir = Math.random() > 0.5 ? 1 : -1;
-    if (isH) {
-      spawnCar(cfg.type, cfg.color, (Math.random() - 0.5) * 1400, roadZ[i % roadZ.length] + (dir === 1 ? 4.2 : -4.2), dir === 1 ? -Math.PI / 2 : Math.PI / 2, true);
-    } else {
-      spawnCar(cfg.type, cfg.color, roadX[i % roadX.length] + (dir === 1 ? -4.2 : 4.2), (Math.random() - 0.5) * 700, dir === 1 ? Math.PI : 0, true);
-    }
-  }
-
-  // 5. ジャイロ照準＆上下ピッチエイム
-  let gyroEnabled = false;
-  let aimPitch = 0;
-  let aimYawOffset = 0;
-  let baseBeta = null, baseGamma = null;
-
+  // ジャイロ照準＆上下エイム
+  let gyroEnabled = false, aimPitch = 0, aimYawOffset = 0, baseBeta = null, baseGamma = null;
   const gyroBtn = document.getElementById('gyroBtn');
   gyroBtn.addEventListener('click', async () => {
     if (!gyroEnabled) {
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        try {
-          const perm = await DeviceOrientationEvent.requestPermission();
-          if (perm !== 'granted') return;
-        } catch (e) {}
+        try { const perm = await DeviceOrientationEvent.requestPermission(); if (perm !== 'granted') return; } catch (e) {}
       }
-      gyroEnabled = true;
-      baseBeta = null; baseGamma = null;
-      gyroBtn.innerText = 'ジャイロ照準: ON';
-      gyroBtn.style.background = '#27ae60';
-      showMessage('ジャイロ照準を有効にしました');
+      gyroEnabled = true; baseBeta = null; baseGamma = null;
+      gyroBtn.innerText = 'ジャイロ照準: ON'; gyroBtn.style.background = '#27ae60';
     } else {
-      gyroEnabled = false;
-      aimPitch = 0; aimYawOffset = 0;
-      gyroBtn.innerText = 'ジャイロ照準 ON / OFF';
-      gyroBtn.style.background = '#8e44ad';
+      gyroEnabled = false; aimPitch = 0; aimYawOffset = 0;
+      gyroBtn.innerText = 'ジャイロ照準 ON / OFF'; gyroBtn.style.background = '#8e44ad';
     }
   });
 
   window.addEventListener('deviceorientation', (e) => {
     if (!gyroEnabled || e.beta === null || e.gamma === null) return;
     if (baseBeta === null) { baseBeta = e.beta; baseGamma = e.gamma; }
-    const dBeta = e.beta - baseBeta;
-    const dGamma = e.gamma - baseGamma;
-    aimPitch = THREE.MathUtils.clamp(-dBeta * 0.015, -0.5, 0.6);
-    aimYawOffset = THREE.MathUtils.clamp(-dGamma * 0.015, -0.7, 0.7);
+    aimPitch = THREE.MathUtils.clamp(-(e.beta - baseBeta) * 0.015, -0.5, 0.6);
+    aimYawOffset = THREE.MathUtils.clamp(-(e.gamma - baseGamma) * 0.015, -0.7, 0.7);
   });
 
   window.addEventListener('mousemove', (e) => {
     if (!gyroEnabled && !isDriving) {
-      const nx = (e.clientX / window.innerWidth) * 2 - 1;
-      const ny = (e.clientY / window.innerHeight) * 2 - 1;
-      aimYawOffset = -nx * 0.5;
-      aimPitch = -ny * 0.45;
+      aimYawOffset = -((e.clientX / window.innerWidth) * 2 - 1) * 0.5;
+      aimPitch = -((e.clientY / window.innerHeight) * 2 - 1) * 0.45;
     }
   });
 
-  // 6. 銃撃＆パーティクル
+  // 銃撃＆パーティクル
   const bullets = [], particles = [], thrownNpcs = [];
   let currentWeapon = 1, isFiring = false, fireCooldown = 0, msgTimer = 0;
   const msgBanner = document.getElementById('msgBanner');
-
   function showMessage(text) { msgBanner.innerText = text; msgBanner.style.opacity = '1'; msgTimer = 120; }
 
   function switchWeapon(num) {
@@ -273,13 +339,7 @@ try {
 
     const bm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffe600 }));
     bm.position.copy(origin); scene.add(bm);
-
-    const dir = new THREE.Vector3(
-      -Math.sin(totalYaw) * Math.cos(aimPitch),
-      Math.sin(aimPitch),
-      -Math.cos(totalYaw) * Math.cos(aimPitch)
-    ).normalize();
-
+    const dir = new THREE.Vector3(-Math.sin(totalYaw) * Math.cos(aimPitch), Math.sin(aimPitch), -Math.cos(totalYaw) * Math.cos(aimPitch)).normalize();
     if (currentWeapon === 2) { dir.x += (Math.random() - 0.5) * 0.03; dir.z += (Math.random() - 0.5) * 0.03; }
     bullets.push({ mesh: bm, vel: dir.multiplyScalar(3.5), damage: currentWeapon === 1 ? 22 : 14, life: 65 });
   }
@@ -290,20 +350,19 @@ try {
     carObj.mainBody.scale.z *= 0.975; carObj.mainBody.scale.y *= 0.985;
     if (carObj.hp <= 0) {
       carObj.isDestroyed = true; carObj.isNpc = false; carObj.speed = 0;
-      carObj.paintMat.color.setHex(0x111111); carObj.root.position.y += 1.4;
+      carObj.root.position.y += 1.4;
       spawnParticles(carObj.root.position, 35, 0xff4500, 0.85, 0.65, 55);
       spawnParticles(carObj.root.position, 25, 0x222222, 0.55, 0.95, 75);
       showMessage('💥 車両が大破・爆発しました！');
     }
   }
 
-  // 7. 乗り降り＆強奪
+  // 乗り降り＆強奪
   function toggleVehicle() {
     if (isDriving) {
       isDriving = false; currentCar.doorOpenTimer = 42;
       const exitOff = new THREE.Vector3(-2.2, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), currentCar.root.rotation.y);
-      const px = currentCar.root.position.x + exitOff.x;
-      const pz = currentCar.root.position.z + exitOff.z;
+      const px = currentCar.root.position.x + exitOff.x, pz = currentCar.root.position.z + exitOff.z;
       playerHuman.group.position.set(px, getTerrainHeight(px, pz), pz);
       playerHuman.group.rotation.y = currentCar.root.rotation.y;
       playerHuman.group.visible = true;
@@ -333,7 +392,7 @@ try {
     }
   }
 
-  // 入力イベント
+  // 操作イベント
   const keys = {};
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
@@ -380,7 +439,6 @@ try {
     mCtx.fillStyle = '#ff2a5f'; mCtx.beginPath(); mCtx.arc((tObj.position.x + worldSize / 2) * mapScale, (tObj.position.z + worldSize / 2) * mapScale, 4, 0, Math.PI * 2); mCtx.fill();
   }
 
-  // 8. メインループ
   const hpBar = document.getElementById('hpBar'), speedDisplay = document.getElementById('speedometer');
   let walkCycle = 0, time = 0;
 
@@ -396,7 +454,6 @@ try {
     if (fireCooldown > 0) fireCooldown--;
     if (isFiring) shootGun();
 
-    // 弾丸の移動＆衝突
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i]; b.mesh.position.add(b.vel); b.life--;
       let hit = false;
@@ -420,17 +477,10 @@ try {
       if (hit || b.life <= 0) { scene.remove(b.mesh); bullets.splice(i, 1); }
     }
 
-    // 車エフェクト
     allCars.forEach(c => {
-      if (c.doorOpenTimer > 0) { c.doorOpenTimer--; c.doorPivotL.rotation.y = Math.sin((c.doorOpenTimer / 45) * Math.PI) * 1.1; }
-      else c.doorPivotL.rotation.y = 0;
-
       if (c.isDestroyed && Math.random() > 0.35) {
         spawnParticles(c.root.position.clone().add(new THREE.Vector3(0, 1.0, 0)), 1, 0xff5500, 0.16, 0.45, 25);
         spawnParticles(c.root.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 1, 0x222222, 0.18, 0.65, 40);
-      } else if (c.hp < c.maxHp * 0.4 && Math.random() > 0.6) {
-        const sPos = new THREE.Vector3(0, 0.9, -1.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.root.rotation.y).add(c.root.position);
-        spawnParticles(sPos, 1, 0x555555, 0.1, 0.35, 30);
       }
     });
 
@@ -447,7 +497,6 @@ try {
       if (--t.life <= 0) { scene.remove(t.human.group); thrownNpcs.splice(i, 1); }
     }
 
-    // 歩行者NPC
     pedestrians.forEach(p => {
       if (!p.isDown) {
         p.phase += 0.18; const sw = Math.sin(p.phase) * 0.5;
@@ -463,7 +512,6 @@ try {
       }
     });
 
-    // プレイヤー操作（リアルグリップ＆ステアリング物理）
     if (isDriving) {
       if (!currentCar.isDestroyed) {
         if (keys['KeyW'] || keys['ArrowUp']) currentCar.speed += currentCar.maxSpeed;
@@ -476,10 +524,7 @@ try {
       if (keys['KeyD'] || keys['ArrowRight']) targetSteer = -0.45;
       currentCar.steerAngle += (targetSteer - currentCar.steerAngle) * 0.18;
 
-      if (currentCar.frontWheelPivots) {
-        currentCar.frontWheelPivots.forEach(p => { p.rotation.y = currentCar.steerAngle; });
-      }
-
+      if (currentCar.frontWheelPivots) currentCar.frontWheelPivots.forEach(p => { p.rotation.y = currentCar.steerAngle; });
       if (Math.abs(currentCar.speed) > 0.005) {
         const turnRate = currentCar.steerAngle * 0.095 * Math.min(1, Math.abs(currentCar.speed) * 4);
         currentCar.root.rotation.y += turnRate * Math.sign(currentCar.speed);
@@ -487,7 +532,6 @@ try {
 
       currentCar.mainBody.rotation.z = -currentCar.steerAngle * currentCar.speed * 0.18;
       currentCar.mainBody.rotation.x = currentCar.speed * 0.04;
-
       currentCar.wheels.forEach(w => { w.rotation.x += currentCar.speed * 2.2; });
 
       const nx = currentCar.root.position.x - Math.sin(currentCar.root.rotation.y) * currentCar.speed;
@@ -522,7 +566,6 @@ try {
       camera.lookAt(currentCar.root.position.x, currentCar.root.position.y + 1.4, currentCar.root.position.z);
 
     } else {
-      // 徒歩操作
       let move = 0;
       if (keys['KeyW'] || keys['ArrowUp']) move = 0.28;
       if (keys['KeyS'] || keys['ArrowDown']) move = -0.2;
@@ -554,19 +597,13 @@ try {
       }
 
       speedDisplay.innerText = 'ON FOOT // ARMED';
-
       const totalYaw = playerHuman.group.rotation.y + aimYawOffset;
       const camOff = new THREE.Vector3(0.75, 2.2 - aimPitch * 1.2, 4.0).applyAxisAngle(new THREE.Vector3(0, 1, 0), totalYaw);
       camera.position.copy(playerHuman.group.position).add(camOff);
-      const lookTarget = new THREE.Vector3(
-        -Math.sin(totalYaw) * 12,
-        1.5 + Math.sin(aimPitch) * 12,
-        -Math.cos(totalYaw) * 12
-      ).add(playerHuman.group.position);
+      const lookTarget = new THREE.Vector3(-Math.sin(totalYaw) * 12, 1.5 + Math.sin(aimPitch) * 12, -Math.cos(totalYaw) * 12).add(playerHuman.group.position);
       camera.lookAt(lookTarget);
     }
 
-    // NPC車両の自動走行
     allCars.forEach(c => {
       if (c.isNpc && !c.isDestroyed) {
         const dist = c.root.position.distanceTo(isDriving ? currentCar.root.position : playerHuman.group.position);
