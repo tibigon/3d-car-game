@@ -30,76 +30,128 @@
     <button id="right">▶</button>
   </div>
 
-  <script>
-    // URLが途中で切れないように文字列を結合してThree.jsを確実に読み込む
-    const s = document.createElement('script');
-    s.src = 'https://' + 'cloudflare.com' + '/ajax/libs/three.js/r128/three.min.js';
-    s.onload = initGame;
-    document.head.appendChild(s);
+  <!-- jsDelivrからThree.jsを読み込む -->
+  <script src="https://jsdelivr.net"></script>
 
-    function initGame() {
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (typeof THREE === 'undefined') {
+        document.getElementById('info').innerText = 'エラー: Three.jsの読み込みに失敗しました。通信環境を確認してください。';
+        return;
+      }
+
       // 1. シーン・カメラ・レンダラー
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.Fog(0x87ceeb, 40, 180);
+
       const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
       document.body.appendChild(renderer.domElement);
 
-      // 2. ライト
+      // 2. ライト（太陽光＋影）
       const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
       scene.add(ambientLight);
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      dirLight.position.set(10, 20, 10);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+      dirLight.position.set(20, 40, 20);
+      dirLight.castShadow = true;
       scene.add(dirLight);
 
-      // 3. 地面と道路グリッド
+      // 3. 地面（アスファルト＋白線グリッド）
       const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(200, 200),
-        new THREE.MeshStandardMaterial({ color: 0x333333 })
+        new THREE.PlaneGeometry(400, 400),
+        new THREE.MeshStandardMaterial({ color: 0x2c2c2c })
       );
       ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
       scene.add(ground);
 
-      const grid = new THREE.GridHelper(200, 40, 0xffffff, 0x555555);
+      const grid = new THREE.GridHelper(400, 80, 0xffffff, 0x444444);
       scene.add(grid);
 
-      // 4. 車の生成（赤いボディ＋白い屋根＋タイヤ4つ）
+      // 4. スポーツカーの作成
       const car = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2, 0.8, 4),
-        new THREE.MeshStandardMaterial({ color: 0xff2222 })
-      );
-      body.position.y = 0.6;
-      car.add(body);
 
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 0.6, 2),
-        new THREE.MeshStandardMaterial({ color: 0xffffff })
-      );
-      cabin.position.set(0, 1.3, -0.2);
+      // メインボディ（メタリックレッド）
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe60000, metalness: 0.4, roughness: 0.3 });
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 4.4), bodyMat);
+      lowerBody.position.y = 0.55;
+      lowerBody.castShadow = true;
+      car.add(lowerBody);
+
+      // フロントノーズ（少し低くする）
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.4, 1.2), bodyMat);
+      nose.position.set(0, 0.48, -2.0);
+      nose.castShadow = true;
+      car.add(nose);
+
+      // キャビン（黒いガラス風）
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x111822, metalness: 0.8, roughness: 0.1 });
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.5, 2.0), glassMat);
+      cabin.position.set(0, 1.05, 0.1);
+      cabin.castShadow = true;
       car.add(cabin);
 
-      const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 16);
-      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
-      [[-1.1, 0.4, 1.2], [1.1, 0.4, 1.2], [-1.1, 0.4, -1.2], [1.1, 0.4, -1.2]].forEach(pos => {
-        const wheel = new THREE.Mesh(wheelGeo, wheelMat);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(...pos);
-        car.add(wheel);
+      // リアウイング（スポイラー）
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 0.4), bodyMat);
+      wing.position.set(0, 1.15, 2.0);
+      car.add(wing);
+      const wingStayL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.35, 0.2), glassMat);
+      wingStayL.position.set(-0.7, 0.95, 2.0);
+      car.add(wingStayL);
+      const wingStayR = wingStayL.clone();
+      wingStayR.position.x = 0.7;
+      car.add(wingStayR);
+
+      // ヘッドライト（黄色く光る）
+      const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffaa });
+      const headLightL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.1), lightMat);
+      headLightL.position.set(-0.7, 0.55, -2.6);
+      car.add(headLightL);
+      const headLightR = headLightL.clone();
+      headLightR.position.x = 0.7;
+      car.add(headLightR);
+
+      // テールランプ（赤く光る）
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      const tailLight = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.1), tailMat);
+      tailLight.position.set(0, 0.65, 2.21);
+      car.add(tailLight);
+
+      // タイヤ4つ（ホイール付き）
+      const wheels = [];
+      const tireGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 20);
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515 });
+      const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.34, 12);
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.7 });
+
+      [[-1.1, 0.42, -1.3], [1.1, 0.42, -1.3], [-1.1, 0.42, 1.3], [1.1, 0.42, 1.3]].forEach(pos => {
+        const wheelGroup = new THREE.Group();
+        const tire = new THREE.Mesh(tireGeo, tireMat);
+        tire.rotation.z = Math.PI / 2;
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        rim.rotation.z = Math.PI / 2;
+        wheelGroup.add(tire, rim);
+        wheelGroup.position.set(...pos);
+        car.add(wheelGroup);
+        wheels.push(wheelGroup);
       });
+
       scene.add(car);
 
-      // 5. 障害物（黄色いブロック）をランダム配置
+      // 5. 障害物（パイロン・ブロック）を配置
       const boxGeo = new THREE.BoxGeometry(2, 2, 2);
       const boxMat = new THREE.MeshStandardMaterial({ color: 0xffaa00 });
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 50; i++) {
         const obstacle = new THREE.Mesh(boxGeo, boxMat);
-        obstacle.position.set((Math.random() - 0.5) * 160, 1, (Math.random() - 0.5) * 160);
-        if (obstacle.position.length() > 10) scene.add(obstacle);
+        obstacle.position.set((Math.random() - 0.5) * 320, 1, (Math.random() - 0.5) * 320);
+        obstacle.castShadow = true;
+        if (obstacle.position.length() > 15) scene.add(obstacle);
       }
 
-      // 6. キーボード＆ボタン操作
+      // 6. 操作システム
       const keys = {};
       window.addEventListener('keydown', (e) => keys[e.code] = true);
       window.addEventListener('keyup', (e) => keys[e.code] = false);
@@ -117,20 +169,19 @@
       bindBtn('left', 'ArrowLeft');
       bindBtn('right', 'ArrowRight');
 
-      // 画面リサイズ対応
       window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
 
-      // 7. ゲームループ（車の動きとカメラ追尾）
+      // 7. アニメーションループ
       let speed = 0;
       function animate() {
         requestAnimationFrame(animate);
 
-        if (keys['KeyW'] || keys['ArrowUp']) speed += 0.02;
-        if (keys['KeyS'] || keys['ArrowDown']) speed -= 0.02;
+        if (keys['KeyW'] || keys['ArrowUp']) speed += 0.025;
+        if (keys['KeyS'] || keys['ArrowDown']) speed -= 0.025;
         speed *= 0.96;
 
         if (Math.abs(speed) > 0.01) {
@@ -138,18 +189,21 @@
           car.rotation.y += turn * Math.sign(speed);
         }
 
+        // タイヤを回転させる
+        wheels.forEach(w => w.rotation.x -= speed * 1.5);
+
         car.position.x -= Math.sin(car.rotation.y) * speed;
         car.position.z -= Math.cos(car.rotation.y) * speed;
 
-        const cameraOffset = new THREE.Vector3(0, 5, 10);
+        const cameraOffset = new THREE.Vector3(0, 4.5, 9.5);
         cameraOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), car.rotation.y);
         camera.position.copy(car.position).add(cameraOffset);
-        camera.lookAt(car.position);
+        camera.lookAt(car.position.x, car.position.y + 1, car.position.z);
 
         renderer.render(scene, camera);
       }
       animate();
-    }
+    });
   </script>
 </body>
 </html>
