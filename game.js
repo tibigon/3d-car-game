@@ -186,10 +186,31 @@ try {
     return { group: root, armL, armR, legL, legR, pistolMesh, rifleMesh, muzzleFlash };
   }
 
-  // Kenneyの3Dモデル（car.glb）読み込み＋タイヤ回転・ステアリング設定
+  // colormap.png を直接読み込んで車の全パーツに強制適用する
+  const texLoader = new THREE.TextureLoader();
+  const carColorMap = texLoader.load('./colormap.png');
+  carColorMap.flipY = false;
+  carColorMap.colorSpace = THREE.SRGBColorSpace;
+
   const loader = new GLTFLoader();
   let cachedCarModel = null;
-  loader.load('./car.glb', (gltf) => { cachedCarModel = gltf.scene; });
+
+  function applyColorTexture(modelScene) {
+    modelScene.traverse((child) => {
+      if (child.isMesh && child.material) {
+        child.material = child.material.clone();
+        child.material.map = carColorMap;
+        child.material.needsUpdate = true;
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+  }
+
+  loader.load('./car.glb', (gltf) => {
+    applyColorTexture(gltf.scene);
+    cachedCarModel = gltf.scene;
+  });
 
   const allCars = [];
   function spawnCar(type, colorHex, x, z, rotY, hasDriver) {
@@ -201,10 +222,10 @@ try {
 
     function attachModel(src) {
       const clone = src.clone();
+      applyColorTexture(clone);
       clone.rotation.y = Math.PI;
       clone.scale.set(1.9, 1.9, 1.9);
       clone.traverse((child) => {
-        if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
         if (child.name && child.name.toLowerCase().includes('wheel')) {
           if (child.name.toLowerCase().includes('front')) {
             const sp = new THREE.Group();
@@ -220,8 +241,15 @@ try {
       mainBody.add(clone);
     }
 
-    if (cachedCarModel) attachModel(cachedCarModel);
-    else loader.load('./car.glb', (gltf) => attachModel(gltf.scene));
+    if (cachedCarModel) {
+      attachModel(cachedCarModel);
+    } else {
+      loader.load('./car.glb', (gltf) => {
+        applyColorTexture(gltf.scene);
+        cachedCarModel = gltf.scene;
+        attachModel(cachedCarModel);
+      });
+    }
 
     const doorPivotL = new THREE.Group();
     root.add(mainBody, doorPivotL);
