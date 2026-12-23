@@ -6,9 +6,9 @@ export const roadX = [-720, -540, -360, -180, 0, 180, 360, 540, 720];
 export const roadZ = [-360, -180, 0, 180, 360];
 export const repairZones = [{ x: 180, z: 0 }, { x: -360, z: 180 }, { x: 360, z: -180 }];
 
-// ガンショップと銀行の座標
-export const gunShopZone = { x: -65, z: -60 };
-export const bankZone = { x: 245, z: -180 };
+// スタート地点（0, 0）からすぐ見える位置にショップと銀行を配置
+export const gunShopZone = { x: -45, z: -45 };
+export const bankZone = { x: 110, z: -45 };
 
 export function getTerrainHeight(x, z) {
   if (z > -450 && z < 450 && Math.abs(x) < 850) return 0;
@@ -36,7 +36,6 @@ export function buildEnvironment(scene) {
   sun.shadow.camera.left = -350; sun.shadow.camera.right = 350; sun.shadow.camera.top = 350; sun.shadow.camera.bottom = -350;
   sun.shadow.bias = -0.0004; scene.add(sun);
 
-  // 地形
   const tGeo = new THREE.PlaneGeometry(worldSize, worldSize, 140, 140);
   tGeo.rotateX(-Math.PI / 2);
   const pos = tGeo.attributes.position, cols = [];
@@ -51,12 +50,10 @@ export function buildEnvironment(scene) {
   const tMesh = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   tMesh.receiveShadow = true; scene.add(tMesh);
 
-  // 海面
   const oceanGeo = new THREE.PlaneGeometry(worldSize, 750, 40, 20);
   const ocean = new THREE.Mesh(oceanGeo, new THREE.MeshStandardMaterial({ color: 0x082f49, roughness: 0.12, metalness: 0.9, transparent: true, opacity: 0.92 }));
   ocean.rotation.x = -Math.PI / 2; ocean.position.set(0, -1.5, 820); scene.add(ocean);
 
-  // 道路
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.72 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   roadZ.forEach(z => {
@@ -70,7 +67,6 @@ export function buildEnvironment(scene) {
     scene.add(r, l);
   });
 
-  // ビル＆ヤシの木
   const makeTex = (bg, win) => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 128;
     const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 128);
@@ -102,7 +98,7 @@ export function buildEnvironment(scene) {
 
       [[-38, -38], [38, -38], [-38, 38], [38, 38]].forEach(([ox, oz], idx) => {
         const bx = cx + ox, bz = cz + oz;
-        if (Math.hypot(bx - gunShopZone.x, bz - gunShopZone.z) < 45 || Math.hypot(bx - bankZone.x, bz - bankZone.z) < 45) return;
+        if (Math.hypot(bx - gunShopZone.x, bz - gunShopZone.z) < 42 || Math.hypot(bx - bankZone.x, bz - bankZone.z) < 42) return;
         const w = 42 + Math.random() * 12, d = 42 + Math.random() * 12, h = 40 + Math.random() * 95;
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: (i + idx) % 2 === 0 ? tex1 : tex2, metalness: 0.7, roughness: 0.15 }));
         b.position.set(bx, h / 2 + 0.2, bz); b.castShadow = true; b.receiveShadow = true; scene.add(b);
@@ -111,33 +107,42 @@ export function buildEnvironment(scene) {
     }
   }
 
-  // 建築物①：AMMU-NATION 武器ショップ（赤いネオン看板＆ガラス店舗）
-  const shopGroup = new THREE.Group();
-  const shopWall = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 18), new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.6 }));
+  // 文字看板テクスチャ生成ヘルパー
+  function makeSignTexture(text, bgColor, textColor) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bgColor; ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = textColor; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 112);
+    ctx.fillStyle = textColor; ctx.font = 'bold 54px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
+  // 建築物①：AMMU-NATION 武器ショップ（黄色の巨大光の柱＋文字看板）
+  const shopWall = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 18), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 }));
   shopWall.position.set(gunShopZone.x, 5, gunShopZone.z - 14); shopWall.castShadow = true;
-  const shopSign = new THREE.Mesh(new THREE.BoxGeometry(22, 3, 1.2), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-  shopSign.position.set(gunShopZone.x, 11.5, gunShopZone.z - 5);
-  const shopGlass = new THREE.Mesh(new THREE.BoxGeometry(16, 5, 0.4), new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5 }));
-  shopGlass.position.set(gunShopZone.x, 3, gunShopZone.z - 5);
-  const shopRing = new THREE.Mesh(new THREE.RingGeometry(2.5, 3.4, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
-  shopRing.rotation.x = -Math.PI / 2; shopRing.position.set(gunShopZone.x, 0.1, gunShopZone.z);
-  shopGroup.add(shopWall, shopSign, shopGlass, shopRing);
-  scene.add(shopGroup);
+  const shopSign = new THREE.Mesh(new THREE.BoxGeometry(22, 4, 1), new THREE.MeshBasicMaterial({ map: makeSignTexture('GUN SHOP 武器屋', '#b91c1c', '#facc15') }));
+  shopSign.position.set(gunShopZone.x, 12, gunShopZone.z - 5);
+  const shopRing = new THREE.Mesh(new THREE.RingGeometry(2.5, 3.8, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
+  shopRing.rotation.x = -Math.PI / 2; shopRing.position.set(gunShopZone.x, 0.12, gunShopZone.z);
+  const shopBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 160, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22, side: THREE.DoubleSide }));
+  shopBeam.position.set(gunShopZone.x, 80, gunShopZone.z);
+  scene.add(shopWall, shopSign, shopRing, shopBeam);
   buildings.push({ x: gunShopZone.x, z: gunShopZone.z - 14, halfW: 12, halfD: 9 });
 
-  // 建築物②：PACIFIC STANDARD 銀行（大理石風の柱＆紫の金庫強盗エリア）
-  const bankGroup = new THREE.Group();
+  // 建築物②：BANK 銀行（紫の巨大光の柱＋文字看板）
   const bankBody = new THREE.Mesh(new THREE.BoxGeometry(34, 18, 24), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
   bankBody.position.set(bankZone.x, 9, bankZone.z - 18); bankBody.castShadow = true;
-  const bankRoof = new THREE.Mesh(new THREE.BoxGeometry(36, 2.5, 26), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-  bankRoof.position.set(bankZone.x, 19, bankZone.z - 18);
-  const bankRing = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.8, 32), new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide }));
-  bankRing.rotation.x = -Math.PI / 2; bankRing.position.set(bankZone.x, 0.1, bankZone.z);
-  bankGroup.add(bankBody, bankRoof, bankRing);
-  scene.add(bankGroup);
+  const bankSign = new THREE.Mesh(new THREE.BoxGeometry(28, 4.5, 1), new THREE.MeshBasicMaterial({ map: makeSignTexture('BANK 銀行強盗', '#4c1d95', '#e9d5ff') }));
+  bankSign.position.set(bankZone.x, 16, bankZone.z - 5.5);
+  const bankRing = new THREE.Mesh(new THREE.RingGeometry(2.8, 4.2, 32), new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide }));
+  bankRing.rotation.x = -Math.PI / 2; bankRing.position.set(bankZone.x, 0.12, bankZone.z);
+  const bankBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 160, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.22, side: THREE.DoubleSide }));
+  bankBeam.position.set(bankZone.x, 80, bankZone.z);
+  scene.add(bankBody, bankSign, bankRing, bankBeam);
   buildings.push({ x: bankZone.x, z: bankZone.z - 18, halfW: 17, halfD: 12 });
 
-  // 修理ガレージ（緑色の光るゾーン）
+  // 修理ガレージ（緑色の光の輪）
   repairZones.forEach(rz => {
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.2, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(rz.x, 0.08, rz.z);
@@ -151,34 +156,58 @@ export function buildEnvironment(scene) {
 
 const loader = new GLTFLoader();
 
-// 人間モデル生成（アップロードした銃ファイルそのまま装着）
-export function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
+// GTA風リアルスキン人間モデル（サングラス・立体パーカー・ベルト・カーゴパンツ・スニーカー・適正サイズ銃）
+export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   const root = new THREE.Group();
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.5 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xebb68c, roughness: 0.48 });
   const jacketMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.65 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.75 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1a1412, roughness: 0.85 });
+  const teeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.78 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x181210, roughness: 0.85 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x090d16, metalness: 0.9, roughness: 0.1 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
 
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.28, 8, 12), jacketMat);
-  chest.scale.set(1.2, 1, 0.72); chest.position.y = 1.24; chest.castShadow = true;
-  const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.14, 8, 12), pantsMat);
-  pelvis.scale.set(1.18, 1, 0.75); pelvis.position.y = 0.94;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), skinMat);
-  head.scale.set(0.9, 1.08, 0.96); head.position.y = 1.66; head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-  hair.position.set(0, 1.68, 0.015); hair.rotation.x = -0.18;
-  bodyPivot.add(chest, pelvis, head, hair);
+  // パーカー胴体＋インナーTシャツ＋フード＋腰ベルト
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.24), jacketMat);
+  chest.position.y = 1.24; chest.castShadow = true;
+  const innerTee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.25), teeMat);
+  innerTee.position.set(0, 1.24, -0.005);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.16), jacketMat);
+  hood.position.set(0, 1.44, 0.14);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.06, 0.24), beltMat);
+  belt.position.y = 1.0;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 0.25), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8 }));
+  buckle.position.y = 1.0;
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.18, 0.23), pantsMat);
+  pelvis.position.y = 0.89;
 
+  // 頭部＋立体ヘア＋黒サングラス（GTA主人公風）
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 10), skinMat);
+  neck.position.y = 1.5;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.27, 0.25), skinMat);
+  head.position.y = 1.67; head.castShadow = true;
+  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.1, 0.27), hairMat);
+  hairTop.position.set(0, 1.81, 0.01);
+  const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.08), hairMat);
+  hairBack.position.set(0, 1.71, 0.11);
+  const sunglasses = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.04), glassMat);
+  sunglasses.position.set(0, 1.69, -0.13);
+
+  bodyPivot.add(chest, innerTee, hood, belt, buckle, pelvis, neck, head, hairTop, hairBack, sunglasses);
+
+  // 腕（袖＋前腕＋手）
   const makeArm = (side) => {
-    const sp = new THREE.Group(); sp.position.set(side * 0.28, 1.42, 0);
-    const ua = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.2, 6, 10), jacketMat); ua.position.y = -0.13;
+    const sp = new THREE.Group(); sp.position.set(side * 0.27, 1.42, 0);
+    const ua = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.26, 0.11), jacketMat); ua.position.y = -0.13; ua.castShadow = true;
     const ep = new THREE.Group(); ep.position.set(0, -0.26, 0);
-    const fa = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.2, 6, 10), skinMat); fa.position.y = -0.13;
-    ep.add(fa); sp.add(ua, ep); bodyPivot.add(sp);
+    const fa = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.24, 0.095), skinMat); fa.position.y = -0.12; fa.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.09, 0.09), skinMat); hand.position.y = -0.25;
+    ep.add(fa, hand); sp.add(ua, ep); bodyPivot.add(sp);
     return { shoulder: sp, elbow: ep };
   };
   const armL = makeArm(-1), armR = makeArm(1);
@@ -186,47 +215,48 @@ export function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
   let pistolMesh = null, rifleMesh = null, rpgMesh = null, muzzleFlash = null;
   if (hasGun) {
     const gMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.85, roughness: 0.2 });
-    const rpgMat = new THREE.MeshStandardMaterial({ color: 0x365314, metalness: 0.4, roughness: 0.5 });
 
     pistolMesh = new THREE.Group();
-    const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.24), gMat); pBox.position.set(0, -0.25, -0.11);
+    const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.2), gMat); pBox.position.set(0, -0.25, -0.1);
     pistolMesh.add(pBox);
 
     rifleMesh = new THREE.Group();
-    const rBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.095, 0.62), gMat); rBox.position.set(0, -0.25, -0.24);
+    const rBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.5), gMat); rBox.position.set(0, -0.25, -0.2);
     rifleMesh.add(rBox); rifleMesh.visible = false;
 
     rpgMesh = new THREE.Group();
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.95, 10), rpgMat);
-    tube.rotation.x = Math.PI / 2; tube.position.set(0, -0.22, -0.2);
-    rpgMesh.add(tube); rpgMesh.visible = false;
+    const sBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.65), gMat); sBox.position.set(0, -0.25, -0.25);
+    rpgMesh.add(sBox); rpgMesh.visible = false;
 
+    // 銃のサイズを小さく（0.16倍）し、銃口が前（-Z方向）を向くように正しく配置
     const bindGlbGun = (file, targetGroup, scale) => {
       loader.load(file, (gltf) => {
         targetGroup.clear();
         const m = gltf.scene.clone();
         m.scale.setScalar(scale);
-        m.rotation.y = Math.PI;
-        m.position.set(0, -0.25, -0.15);
+        m.rotation.y = 0; // 正面（銃口が前）に向ける
+        m.position.set(0, -0.24, -0.14);
         targetGroup.add(m);
       }, undefined, () => {});
     };
-    bindGlbGun('./Pistol.glb', pistolMesh, 0.45);
-    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.55);
-    bindGlbGun('./Sniper Rifle.glb', rpgMesh, 0.65);
+    bindGlbGun('./Pistol.glb', pistolMesh, 0.14);
+    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.18);
+    bindGlbGun('./Shotgun.glb', rpgMesh, 0.18);
 
-    muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-    muzzleFlash.position.set(0, -0.25, -0.55); muzzleFlash.visible = false;
+    muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    muzzleFlash.position.set(0, -0.24, -0.45); muzzleFlash.visible = false;
     armR.elbow.add(pistolMesh, rifleMesh, rpgMesh, muzzleFlash);
   }
 
+  // 脚（カーゴパンツ＋スニーカー＋白ソール）
   const makeLeg = (side) => {
-    const hp = new THREE.Group(); hp.position.set(side * 0.115, 0.84, 0);
-    const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.26, 6, 10), pantsMat); th.position.y = -0.18;
+    const hp = new THREE.Group(); hp.position.set(side * 0.11, 0.8, 0);
+    const th = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.36, 0.16), pantsMat); th.position.y = -0.18; th.castShadow = true;
     const kp = new THREE.Group(); kp.position.set(0, -0.36, 0);
-    const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.28, 6, 10), pantsMat); sh.position.y = -0.19;
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.25), shoeMat); shoe.position.set(0, -0.38, -0.04);
-    kp.add(sh, shoe); hp.add(th, kp); root.add(hp);
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.36, 0.14), pantsMat); sh.position.y = -0.18; sh.castShadow = true;
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.25), shoeMat); shoe.position.set(0, -0.38, -0.04);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.025, 0.26), soleMat); sole.position.set(0, -0.42, -0.04);
+    kp.add(sh, shoe, sole); hp.add(th, kp); root.add(hp);
     return { hip: hp, knee: kp };
   };
   const legL = makeLeg(-1), legR = makeLeg(1);
