@@ -5,8 +5,6 @@ export const worldSize = 2400;
 export const roadX = [-720, -540, -360, -180, 0, 180, 360, 540, 720];
 export const roadZ = [-360, -180, 0, 180, 360];
 export const repairZones = [{ x: 180, z: 0 }, { x: -360, z: 180 }, { x: 360, z: -180 }];
-
-// スタート地点（0, 0）からすぐ見える位置にショップと銀行を配置
 export const gunShopZone = { x: -45, z: -45 };
 export const bankZone = { x: 110, z: -45 };
 
@@ -107,7 +105,6 @@ export function buildEnvironment(scene) {
     }
   }
 
-  // 文字看板テクスチャ生成ヘルパー
   function makeSignTexture(text, bgColor, textColor) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128;
     const ctx = c.getContext('2d');
@@ -118,7 +115,6 @@ export function buildEnvironment(scene) {
     return new THREE.CanvasTexture(c);
   }
 
-  // 建築物①：AMMU-NATION 武器ショップ（黄色の巨大光の柱＋文字看板）
   const shopWall = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 18), new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 }));
   shopWall.position.set(gunShopZone.x, 5, gunShopZone.z - 14); shopWall.castShadow = true;
   const shopSign = new THREE.Mesh(new THREE.BoxGeometry(22, 4, 1), new THREE.MeshBasicMaterial({ map: makeSignTexture('GUN SHOP 武器屋', '#b91c1c', '#facc15') }));
@@ -130,7 +126,6 @@ export function buildEnvironment(scene) {
   scene.add(shopWall, shopSign, shopRing, shopBeam);
   buildings.push({ x: gunShopZone.x, z: gunShopZone.z - 14, halfW: 12, halfD: 9 });
 
-  // 建築物②：BANK 銀行（紫の巨大光の柱＋文字看板）
   const bankBody = new THREE.Mesh(new THREE.BoxGeometry(34, 18, 24), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
   bankBody.position.set(bankZone.x, 9, bankZone.z - 18); bankBody.castShadow = true;
   const bankSign = new THREE.Mesh(new THREE.BoxGeometry(28, 4.5, 1), new THREE.MeshBasicMaterial({ map: makeSignTexture('BANK 銀行強盗', '#4c1d95', '#e9d5ff') }));
@@ -142,7 +137,6 @@ export function buildEnvironment(scene) {
   scene.add(bankBody, bankSign, bankRing, bankBeam);
   buildings.push({ x: bankZone.x, z: bankZone.z - 18, halfW: 17, halfD: 12 });
 
-  // 修理ガレージ（緑色の光の輪）
   repairZones.forEach(rz => {
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.2, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(rz.x, 0.08, rz.z);
@@ -156,7 +150,6 @@ export function buildEnvironment(scene) {
 
 const loader = new GLTFLoader();
 
-// GTA風リアルスキン人間モデル（サングラス・立体パーカー・ベルト・カーゴパンツ・スニーカー・適正サイズ銃）
 export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   const root = new THREE.Group();
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xebb68c, roughness: 0.48 });
@@ -172,7 +165,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  // パーカー胴体＋インナーTシャツ＋フード＋腰ベルト
   const chest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.24), jacketMat);
   chest.position.y = 1.24; chest.castShadow = true;
   const innerTee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.25), teeMat);
@@ -186,7 +178,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.18, 0.23), pantsMat);
   pelvis.position.y = 0.89;
 
-  // 頭部＋立体ヘア＋黒サングラス（GTA主人公風）
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 10), skinMat);
   neck.position.y = 1.5;
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.27, 0.25), skinMat);
@@ -200,7 +191,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
 
   bodyPivot.add(chest, innerTee, hood, belt, buckle, pelvis, neck, head, hairTop, hairBack, sunglasses);
 
-  // 腕（袖＋前腕＋手）
   const makeArm = (side) => {
     const sp = new THREE.Group(); sp.position.set(side * 0.27, 1.42, 0);
     const ua = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.26, 0.11), jacketMat); ua.position.y = -0.13; ua.castShadow = true;
@@ -228,27 +218,25 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
     const sBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.65), gMat); sBox.position.set(0, -0.25, -0.25);
     rpgMesh.add(sBox); rpgMesh.visible = false;
 
-    // 銃のサイズを小さく（0.16倍）し、銃口が前（-Z方向）を向くように正しく配置
-    const bindGlbGun = (file, targetGroup, scale) => {
+    const bindGlbGun = (file, targetGroup, scale, posZ) => {
       loader.load(file, (gltf) => {
         targetGroup.clear();
         const m = gltf.scene.clone();
         m.scale.setScalar(scale);
-        m.rotation.y = 0; // 正面（銃口が前）に向ける
-        m.position.set(0, -0.24, -0.14);
+        m.rotation.set(Math.PI / 2, Math.PI, 0);
+        m.position.set(0, -0.25, posZ);
         targetGroup.add(m);
       }, undefined, () => {});
     };
-    bindGlbGun('./Pistol.glb', pistolMesh, 0.14);
-    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.18);
-    bindGlbGun('./Shotgun.glb', rpgMesh, 0.18);
+    bindGlbGun('./Pistol.glb', pistolMesh, 0.14, -0.06);
+    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.17, -0.14);
+    bindGlbGun('./Shotgun.glb', rpgMesh, 0.17, -0.16);
 
-    muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-    muzzleFlash.position.set(0, -0.24, -0.45); muzzleFlash.visible = false;
+    muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    muzzleFlash.position.set(0, -0.58, -0.04); muzzleFlash.visible = false;
     armR.elbow.add(pistolMesh, rifleMesh, rpgMesh, muzzleFlash);
   }
 
-  // 脚（カーゴパンツ＋スニーカー＋白ソール）
   const makeLeg = (side) => {
     const hp = new THREE.Group(); hp.position.set(side * 0.11, 0.8, 0);
     const th = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.36, 0.16), pantsMat); th.position.y = -0.18; th.castShadow = true;
@@ -263,7 +251,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   return { group: root, bodyPivot, armL, armR, legL, legR, pistolMesh, rifleMesh, rpgMesh, muzzleFlash };
 }
 
-// 車両生成
 const texLoader = new THREE.TextureLoader();
 const carColorMap = texLoader.load('./colormap.png');
 carColorMap.flipY = false;
