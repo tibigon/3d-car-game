@@ -102,7 +102,6 @@ export function buildEnvironment(scene) {
 
       [[-38, -38], [38, -38], [-38, 38], [38, 38]].forEach(([ox, oz], idx) => {
         const bx = cx + ox, bz = cz + oz;
-        // ガンショップと銀行の建築スペースは通常のビルを空ける
         if (Math.hypot(bx - gunShopZone.x, bz - gunShopZone.z) < 45 || Math.hypot(bx - bankZone.x, bz - bankZone.z) < 45) return;
         const w = 42 + Math.random() * 12, d = 42 + Math.random() * 12, h = 40 + Math.random() * 95;
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: (i + idx) % 2 === 0 ? tex1 : tex2, metalness: 0.7, roughness: 0.15 }));
@@ -120,7 +119,6 @@ export function buildEnvironment(scene) {
   shopSign.position.set(gunShopZone.x, 11.5, gunShopZone.z - 5);
   const shopGlass = new THREE.Mesh(new THREE.BoxGeometry(16, 5, 0.4), new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5 }));
   shopGlass.position.set(gunShopZone.x, 3, gunShopZone.z - 5);
-  // 店前の購入トリガーゾーン（黄色い光の輪）
   const shopRing = new THREE.Mesh(new THREE.RingGeometry(2.5, 3.4, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
   shopRing.rotation.x = -Math.PI / 2; shopRing.position.set(gunShopZone.x, 0.1, gunShopZone.z);
   shopGroup.add(shopWall, shopSign, shopGlass, shopRing);
@@ -151,17 +149,9 @@ export function buildEnvironment(scene) {
   return { buildings, oceanGeo };
 }
 
-// 3Dモデルローダー（gun.glb, gun2.glb, gun3.glb, ammo.glb, car.glb）
 const loader = new GLTFLoader();
-export const cachedGuns = { g1: null, g2: null, g3: null };
-export let cachedAmmoModel = null;
 
-loader.load('./gun.glb', (g) => { cachedGuns.g1 = g.scene; }, undefined, () => {});
-loader.load('./gun2.glb', (g) => { cachedGuns.g2 = g.scene; }, undefined, () => {});
-loader.load('./gun3.glb', (g) => { cachedGuns.g3 = g.scene; }, undefined, () => {});
-loader.load('./ammo.glb', (g) => { cachedAmmoModel = g.scene; }, undefined, () => {});
-
-// 人間モデル生成（gun.glb〜gun3.glb装着対応）
+// 人間モデル生成（アップロードした銃ファイルそのまま装着）
 export function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
   const root = new THREE.Group();
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.5 });
@@ -198,7 +188,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
     const gMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.85, roughness: 0.2 });
     const rpgMat = new THREE.MeshStandardMaterial({ color: 0x365314, metalness: 0.4, roughness: 0.5 });
 
-    // フォールバック用の基本銃（gun.glbがロードされたら自動で差し替え）
     pistolMesh = new THREE.Group();
     const pBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.24), gMat); pBox.position.set(0, -0.25, -0.11);
     pistolMesh.add(pBox);
@@ -212,7 +201,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
     tube.rotation.x = Math.PI / 2; tube.position.set(0, -0.22, -0.2);
     rpgMesh.add(tube); rpgMesh.visible = false;
 
-    // ダウンロードした gun.glb / gun2.glb / gun3.glb を自動装着
     const bindGlbGun = (file, targetGroup, scale) => {
       loader.load(file, (gltf) => {
         targetGroup.clear();
@@ -223,9 +211,9 @@ export function createHuman(shirtColor, pantsColor = 0x1e272e, hasGun = false) {
         targetGroup.add(m);
       }, undefined, () => {});
     };
-    bindGlbGun('./gun.glb', pistolMesh, 0.45);
-    bindGlbGun('./gun2.glb', rifleMesh, 0.55);
-    bindGlbGun('./gun3.glb', rpgMesh, 0.65);
+    bindGlbGun('./Pistol.glb', pistolMesh, 0.45);
+    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.55);
+    bindGlbGun('./Sniper Rifle.glb', rpgMesh, 0.65);
 
     muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
     muzzleFlash.position.set(0, -0.25, -0.55); muzzleFlash.visible = false;
