@@ -21,7 +21,6 @@ try {
 
   const { buildings, oceanGeo } = buildEnvironment(scene);
 
-  // 車両配置
   const allCars = [];
   function spawnCar(modelKey, x, z, rotY, hasDriver) {
     const c = createCarObject(scene, modelKey, x, z, rotY, hasDriver);
@@ -39,7 +38,6 @@ try {
     else spawnCar(mk, roadX[i % roadX.length] + (dir === 1 ? -4.2 : 4.2), (Math.random() - 0.5) * 700, dir === 1 ? Math.PI : 0, true);
   }
 
-  // プレイヤー人間＆歩行者
   const playerHuman = createHuman(0xdc2626, 0x1e293b, true);
   playerHuman.group.visible = false;
   scene.add(playerHuman.group);
@@ -63,7 +61,6 @@ try {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // ミニマップ（SHOPとBANKのラベル付き表示）
   const mCtx = document.getElementById('minimap').getContext('2d');
   const mapScale = 156 / worldSize;
   function drawMinimap() {
@@ -109,7 +106,6 @@ try {
     if (state.fireCooldown > 0) state.fireCooldown--;
     if (state.isFiring) shootGun();
 
-    // 札束回収
     const pPos = state.isDriving ? state.currentCar.root.position : playerHuman.group.position;
     for (let i = state.cashDrops.length - 1; i >= 0; i--) {
       const cd = state.cashDrops[i];
@@ -122,7 +118,6 @@ try {
       }
     }
 
-    // 弾丸更新
     for (let i = state.bullets.length - 1; i >= 0; i--) {
       const b = state.bullets[i]; b.mesh.position.add(b.vel); b.life--;
       let hit = false;
@@ -170,7 +165,6 @@ try {
       if (--t.life <= 0) { scene.remove(t.human.group); state.thrownNpcs.splice(i, 1); }
     }
 
-    // 歩行者強盗
     pedestrians.forEach(p => {
       if (!p.isDown) {
         if (!state.isDriving && !p.robbed && p.human.group.position.distanceTo(playerHuman.group.position) < 4.2) {
@@ -268,31 +262,37 @@ try {
       }
 
     } else {
-      let move = 0;
-      if (state.keys['KeyW'] || state.keys['ArrowUp']) move = 0.28;
-      if (state.keys['KeyS'] || state.keys['ArrowDown']) move = -0.2;
-      if (state.keys['KeyA'] || state.keys['ArrowLeft']) playerHuman.group.rotation.y += 0.055;
-      if (state.keys['KeyD'] || state.keys['ArrowRight']) playerHuman.group.rotation.y -= 0.055;
+      let forward = 0;
+      let strafe = 0;
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) forward = 0.28;
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) forward = -0.22;
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) strafe = -0.24;
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) strafe = 0.24;
 
-      if (move !== 0 && !state.shopOpen) {
+      const isMoving = (forward !== 0 || strafe !== 0);
+
+      if (isMoving && !state.shopOpen) {
         state.emoteType = 0;
-        walkCycle += 0.28; const sw = Math.sin(walkCycle) * 0.65;
-        playerHuman.bodyPivot.rotation.x = 0.08;
-        playerHuman.legL.hip.rotation.x = sw; playerHuman.legR.hip.rotation.x = -sw;
-        playerHuman.legL.knee.rotation.x = Math.max(0, -sw * 0.95); playerHuman.legR.knee.rotation.x = Math.max(0, sw * 0.95);
-        playerHuman.armL.shoulder.rotation.x = -sw * 0.85;
-        playerHuman.armL.elbow.rotation.x = 0.4;
-        if (!state.isFiring) { playerHuman.armR.shoulder.rotation.x = sw * 0.85; playerHuman.armR.elbow.rotation.x = 0.4; }
+        walkCycle += 0.28;
+        const sw = Math.sin(walkCycle) * 0.6;
+        playerHuman.bodyPivot.rotation.x = 0.06;
+        playerHuman.legL.hip.rotation.x = sw;
+        playerHuman.legR.hip.rotation.x = -sw;
+        playerHuman.legL.knee.rotation.x = Math.max(0, -sw * 0.9);
+        playerHuman.legR.knee.rotation.x = Math.max(0, sw * 0.9);
 
-        const px = playerHuman.group.position.x - Math.sin(playerHuman.group.rotation.y) * move;
-        const pz = playerHuman.group.position.z - Math.cos(playerHuman.group.rotation.y) * move;
+        const yaw = playerHuman.group.rotation.y;
+        const moveX = (-Math.sin(yaw) * forward) + (Math.cos(yaw) * strafe);
+        const moveZ = (-Math.cos(yaw) * forward) + (-Math.sin(yaw) * strafe);
+        const px = playerHuman.group.position.x + moveX;
+        const pz = playerHuman.group.position.z + moveZ;
 
         let blocked = checkBuildingCollision(px, pz, 0.55);
         for (const c of allCars) {
           if (Math.abs(px - c.root.position.x) < 1.3 && Math.abs(pz - c.root.position.z) < 2.4) { blocked = true; break; }
         }
         if (!blocked && Math.abs(px) < 1140 && pz > -1140 && pz < 900) {
-          playerHuman.group.position.set(px, getTerrainHeight(px, pz) + Math.abs(Math.cos(walkCycle)) * 0.05, pz);
+          playerHuman.group.position.set(px, getTerrainHeight(px, pz) + Math.abs(Math.cos(walkCycle)) * 0.04, pz);
         }
       } else if (state.emoteType > 0 && state.emoteTimer > 0) {
         state.emoteTimer--;
@@ -316,10 +316,35 @@ try {
       } else {
         playerHuman.bodyPivot.position.y = Math.sin(time * 1.5) * 0.015;
         playerHuman.bodyPivot.rotation.set(0, 0, 0);
-        playerHuman.legL.hip.rotation.set(0, 0, 0); playerHuman.legR.hip.rotation.set(0, 0, 0);
-        playerHuman.legL.knee.rotation.x = 0; playerHuman.legR.knee.rotation.x = 0;
-        playerHuman.armL.shoulder.rotation.set(0, 0, 0); playerHuman.armL.elbow.rotation.set(0, 0, 0);
-        if (!state.isFiring) { playerHuman.armR.shoulder.rotation.set(0, 0, 0); playerHuman.armR.elbow.rotation.set(0, 0, 0); }
+        playerHuman.legL.hip.rotation.set(0, 0, 0);
+        playerHuman.legR.hip.rotation.set(0, 0, 0);
+        playerHuman.legL.knee.rotation.x = 0;
+        playerHuman.legR.knee.rotation.x = 0;
+      }
+
+      if (state.emoteType === 0) {
+        if (state.isFiring) {
+          playerHuman.armR.shoulder.rotation.set(Math.PI / 2 + state.aimPitch, 0, -0.05);
+          playerHuman.armR.elbow.rotation.set(0, 0, 0);
+          if (state.currentWeapon >= 2) {
+            playerHuman.armL.shoulder.rotation.set(Math.PI / 2.2 + state.aimPitch, 0, 0.45);
+            playerHuman.armL.elbow.rotation.set(0.5, 0, 0);
+          } else {
+            playerHuman.armL.shoulder.rotation.set(0.25, 0, 0.15);
+            playerHuman.armL.elbow.rotation.set(0.4, 0, 0);
+          }
+        } else {
+          playerHuman.armR.shoulder.rotation.set(0.65, 0, -0.08);
+          playerHuman.armR.elbow.rotation.set(0.45, 0, 0);
+          if (state.currentWeapon >= 2) {
+            playerHuman.armL.shoulder.rotation.set(0.75, 0, 0.42);
+            playerHuman.armL.elbow.rotation.set(0.65, 0, 0);
+          } else {
+            const armSwing = isMoving ? -Math.sin(walkCycle) * 0.5 : 0;
+            playerHuman.armL.shoulder.rotation.set(armSwing, 0, 0.1);
+            playerHuman.armL.elbow.rotation.set(0.25, 0, 0);
+          }
+        }
       }
 
       if (!state.shopOpen && state.shopCooldown === 0 && Math.hypot(playerHuman.group.position.x - gunShopZone.x, playerHuman.group.position.z - gunShopZone.z) < 3.8) {
