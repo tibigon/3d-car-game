@@ -9,6 +9,12 @@ export const gunShopZone = { x: -45, z: -45 };
 export const bankZone = { x: 110, z: -45 };
 
 export function getTerrainHeight(x, z) {
+  // 高架ハイウェイ（X = 360 の上空高さ14m と 登りスロープ）
+  if (Math.abs(x - 360) < 9.5) {
+    if (z >= -260 && z <= 260) return 14;
+    if (z > 260 && z <= 360) return 14 * (1 - (z - 260) / 100);
+    if (z < -260 && z >= -360) return 14 * (1 - (-260 - z) / 100);
+  }
   if (z > -450 && z < 450 && Math.abs(x) < 850) return 0;
   if (z >= 450) return Math.max(-8, -(z - 450) * 0.04);
   const f = Math.min(1, Math.max(0, -450 - z, Math.abs(x) - 850) / 280);
@@ -34,11 +40,19 @@ export function buildEnvironment(scene) {
   sun.shadow.camera.left = -350; sun.shadow.camera.right = 350; sun.shadow.camera.top = 350; sun.shadow.camera.bottom = -350;
   sun.shadow.bias = -0.0004; scene.add(sun);
 
+  // 地形メッシュ
   const tGeo = new THREE.PlaneGeometry(worldSize, worldSize, 140, 140);
   tGeo.rotateX(-Math.PI / 2);
   const pos = tGeo.attributes.position, cols = [];
   for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i), vz = pos.getZ(i), vy = getTerrainHeight(vx, vz);
+    const vx = pos.getX(i), vz = pos.getZ(i);
+    // 地形のベース高さ（ハイウェイは別メッシュで描画するため除外）
+    let vy = 0;
+    if (vz >= 450) vy = Math.max(-8, -(vz - 450) * 0.04);
+    else if (!(vz > -450 && vz < 450 && Math.abs(vx) < 850)) {
+      const f = Math.min(1, Math.max(0, -450 - vz, Math.abs(vx) - 850) / 280);
+      vy = Math.max(0, (Math.sin(vx * 0.005) * Math.cos(vz * 0.005) * 110 + Math.sin(vx * 0.014 + 1.2) * Math.sin(vz * 0.014) * 45 + 75) * f);
+    }
     pos.setY(i, vy);
     const c = new THREE.Color(vz >= 450 ? 0xd4a373 : vy > 70 ? 0x64748b : vy > 4 ? 0x365314 : 0x475569);
     cols.push(c.r, c.g, c.b);
@@ -48,12 +62,16 @@ export function buildEnvironment(scene) {
   const tMesh = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   tMesh.receiveShadow = true; scene.add(tMesh);
 
+  // 海面
   const oceanGeo = new THREE.PlaneGeometry(worldSize, 750, 40, 20);
   const ocean = new THREE.Mesh(oceanGeo, new THREE.MeshStandardMaterial({ color: 0x082f49, roughness: 0.12, metalness: 0.9, transparent: true, opacity: 0.92 }));
   ocean.rotation.x = -Math.PI / 2; ocean.position.set(0, -1.5, 820); scene.add(ocean);
 
+  // アスファルト道路＆横断歩道
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.72 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
   roadZ.forEach(z => {
     const r = new THREE.Mesh(new THREE.PlaneGeometry(1560, 18), roadMat); r.rotation.x = -Math.PI / 2; r.position.set(0, 0.04, z); r.receiveShadow = true;
     const l = new THREE.Mesh(new THREE.PlaneGeometry(1560, 0.28), lineMat); l.rotation.x = -Math.PI / 2; l.position.set(0, 0.05, z);
@@ -65,6 +83,75 @@ export function buildEnvironment(scene) {
     scene.add(r, l);
   });
 
+  // 交差点の横断歩道（ゼブラゾーン）
+  roadX.forEach(x => {
+    roadZ.forEach(z => {
+      for (let s = -6; s <= 6; s += 3) {
+        const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.2), whiteMat);
+        cw1.rotation.x = -Math.PI / 2; cw1.position.set(x + s, 0.06, z + 11);
+        const cw2 = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.4), whiteMat);
+        cw2.rotation.x = -Math.PI / 2; cw2.position.set(x + 11, 0.06, z + s);
+        scene.add(cw1, cw2);
+      }
+    });
+  });
+
+  // 名所①：立体高架ハイウェイ（X = 360 上空14m）＆ 登りスロープ
+  const hwDeck = new THREE.Mesh(new THREE.BoxGeometry(19, 1.2, 520), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }));
+  hwDeck.position.set(360, 13.4, 0); hwDeck.castShadow = true; hwDeck.receiveShadow = true;
+  const hwGuardL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 520), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+  hwGuardL.position.set(351, 14.5, 0);
+  const hwGuardR = hwGuardL.clone(); hwGuardR.position.set(369, 14.5, 0);
+  scene.add(hwDeck, hwGuardL, hwGuardR);
+
+  // ハイウェイ橋脚
+  for (let pz = -240; pz <= 240; pz += 60) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 14, 12), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+    pillar.position.set(360, 7, pz); pillar.castShadow = true; scene.add(pillar);
+  }
+  // ハイウェイ登りスロープ（前後2箇所）
+  const slopeGeo = new THREE.BoxGeometry(19, 1.0, 101);
+  const slopeF = new THREE.Mesh(slopeGeo, roadMat);
+  slopeF.position.set(360, 6.7, 310); slopeF.rotation.x = Math.atan2(14, 100);
+  const slopeB = new THREE.Mesh(slopeGeo, roadMat);
+  slopeB.position.set(360, 6.7, -310); slopeB.rotation.x = -Math.atan2(14, 100);
+  scene.add(slopeF, slopeB);
+
+  // 名所②：サンタモニカ風・巨大桟橋（ピア）＆ネオン観覧車（X = -180 の南海岸）
+  const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(22, 1.2, 240), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
+  pierDeck.position.set(-180, 1.2, 560); pierDeck.receiveShadow = true;
+  scene.add(pierDeck);
+  for (let pz = 450; pz <= 670; pz += 25) {
+    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 8, 8), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+    postL.position.set(-189, -1, pz);
+    const postR = postL.clone(); postR.position.set(-171, -1, pz);
+    scene.add(postL, postR);
+  }
+  // 巨大ネオン観覧車
+  const ferrisGroup = new THREE.Group();
+  ferrisGroup.position.set(-180, 26, 650);
+  const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(20, 0.7, 10, 36), new THREE.MeshBasicMaterial({ color: 0xec4899 }));
+  const innerRing = new THREE.Mesh(new THREE.TorusGeometry(13, 0.4, 8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+  const legA = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 28, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+  legA.position.set(-4, -12, 0); legA.rotation.z = -0.25;
+  const legB = legA.clone(); legB.position.set(4, -12, 0); legB.rotation.z = 0.25;
+  ferrisGroup.add(wheelRing, innerRing, legA, legB);
+  scene.add(ferrisGroup);
+
+  // 名所③：北の山岳斜面に「VINEWOOD」巨大立体文字サイン
+  const vineCanvas = document.createElement('canvas'); vineCanvas.width = 1024; vineCanvas.height = 192;
+  const vCtx = vineCanvas.getContext('2d');
+  vCtx.fillStyle = '#ffffff'; vCtx.font = '900 135px sans-serif'; vCtx.textAlign = 'center'; vCtx.textBaseline = 'middle';
+  vCtx.fillText('V I N E W O O D', 512, 96);
+  const vineTex = new THREE.CanvasTexture(vineCanvas);
+  const vineSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(240, 45),
+    new THREE.MeshBasicMaterial({ map: vineTex, transparent: true, side: THREE.DoubleSide })
+  );
+  vineSign.position.set(0, 95, -660);
+  scene.add(vineSign);
+
+  // ビル・街灯・公園・メイズバンクタワー
   const makeTex = (bg, win) => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 128;
     const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 128);
@@ -73,9 +160,11 @@ export function buildEnvironment(scene) {
     }
     return new THREE.CanvasTexture(c);
   };
-  const tex1 = makeTex('#1e293b', '#fde047'), tex2 = makeTex('#334155', '#7dd3fc');
+  const tex1 = makeTex('#1e293b', '#fde047'), tex2 = makeTex('#334155', '#7dd3fc'), tex3 = makeTex('#0f172a', '#f43f5e');
   const buildings = [];
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033 }), leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, side: THREE.DoubleSide });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8 });
+  const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
   const addPalm = (x, z) => {
     const g = new THREE.Group();
@@ -87,18 +176,56 @@ export function buildEnvironment(scene) {
     g.position.set(x, 0, z); scene.add(g);
   };
 
+  const addStreetLamp = (x, z) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 7.5, 6), poleMat);
+    pole.position.set(x, 3.75, z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), lampBulbMat);
+    bulb.position.set(x, 7.6, z);
+    scene.add(pole, bulb);
+  };
+
+  // 名所④：ダウンタウン中央に「メイズバンク風・巨大円筒超高層タワー」（X = -90, Z = 90）
+  const mazeTower = new THREE.Mesh(
+    new THREE.CylinderGeometry(28, 32, 230, 24),
+    new THREE.MeshStandardMaterial({ map: tex2, metalness: 0.8, roughness: 0.12 })
+  );
+  mazeTower.position.set(-90, 115, 90); mazeTower.castShadow = true;
+  const helipad = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 2, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+  helipad.position.set(-90, 231, 90);
+  const heliRing = new THREE.Mesh(new THREE.RingGeometry(14, 17, 24), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
+  heliRing.rotation.x = -Math.PI / 2; heliRing.position.set(-90, 232.2, 90);
+  scene.add(mazeTower, helipad, heliRing);
+  buildings.push({ x: -90, z: 90, halfW: 28, halfD: 28 });
+
   for (let i = 0; i < roadX.length - 1; i++) {
     for (let j = 0; j < roadZ.length - 1; j++) {
       const cx = (roadX[i] + roadX[i + 1]) / 2, cz = (roadZ[j] + roadZ[j + 1]) / 2;
+
+      // 1区画（X=90, Z=90）は緑の芝生＆噴水のある「リージャン・スクエア風セントラル公園」にする
+      if (Math.abs(cx - 90) < 10 && Math.abs(cz - 90) < 10) {
+        const park = new THREE.Mesh(new THREE.BoxGeometry(158, 0.3, 158), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 }));
+        park.position.set(cx, 0.15, cz); park.receiveShadow = true;
+        const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(14, 15, 1.5, 24), new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }));
+        fountainBase.position.set(cx, 0.8, cz);
+        const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 1.6, 24), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1 }));
+        fountainWater.position.set(cx, 0.85, cz);
+        scene.add(park, fountainBase, fountainWater);
+        addPalm(cx - 45, cz - 45); addPalm(cx + 45, cz - 45); addPalm(cx - 45, cz + 45); addPalm(cx + 45, cz + 45);
+        continue;
+      }
+
       const sw = new THREE.Mesh(new THREE.BoxGeometry(158, 0.25, 158), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
       sw.position.set(cx, 0.12, cz); sw.receiveShadow = true; scene.add(sw);
       addPalm(cx - 72, cz - 72); addPalm(cx + 72, cz + 72);
+      addStreetLamp(cx - 75, cz + 75); addStreetLamp(cx + 75, cz - 75);
 
       [[-38, -38], [38, -38], [-38, 38], [38, 38]].forEach(([ox, oz], idx) => {
         const bx = cx + ox, bz = cz + oz;
         if (Math.hypot(bx - gunShopZone.x, bz - gunShopZone.z) < 42 || Math.hypot(bx - bankZone.x, bz - bankZone.z) < 42) return;
-        const w = 42 + Math.random() * 12, d = 42 + Math.random() * 12, h = 40 + Math.random() * 95;
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: (i + idx) % 2 === 0 ? tex1 : tex2, metalness: 0.7, roughness: 0.15 }));
+        if (Math.hypot(bx - (-90), bz - 90) < 55) return; // メイズバンクタワー周辺を空ける
+        const w = 40 + Math.random() * 14, d = 40 + Math.random() * 14, h = 38 + Math.random() * 115;
+        const texChoice = (i + idx) % 3 === 0 ? tex1 : (i + idx) % 3 === 1 ? tex2 : tex3;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: texChoice, metalness: 0.72, roughness: 0.15 }));
         b.position.set(bx, h / 2 + 0.2, bz); b.castShadow = true; b.receiveShadow = true; scene.add(b);
         buildings.push({ x: bx, z: bz, halfW: w / 2, halfD: d / 2 });
       });
@@ -256,7 +383,6 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   return { group: root, bodyPivot, armL, armR, legL, legR, pistolMesh, rifleMesh, rpgMesh, muzzleFlash };
 }
 
-// 車両生成（car1: car.glb, car2: car2.glb ランボルギーニ）
 const texLoader = new THREE.TextureLoader();
 const carColorMap = texLoader.load('./colormap.png');
 carColorMap.flipY = false;
