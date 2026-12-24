@@ -21,6 +21,7 @@ try {
 
   const { buildings, oceanGeo } = buildEnvironment(scene);
 
+  // 車両配置（car3: ランボルギーニ, car1: 1台目の車 の2種類のみ使用）
   const allCars = [];
   function spawnCar(modelKey, x, z, rotY, hasDriver) {
     const c = createCarObject(scene, modelKey, x, z, rotY, hasDriver);
@@ -28,9 +29,10 @@ try {
     return c;
   }
 
-  spawnCar('car1', 0, 0, 0, false);
+  // スタート地点のプレイヤー愛車をランボルギーニ（car3）に設定
+  spawnCar('car3', 0, 0, 0, false);
 
-  const modelKeys = ['car1', 'car2', 'car3'];
+  const modelKeys = ['car1', 'car3'];
   for (let i = 0; i < 32; i++) {
     const isH = i % 2 === 0, dir = Math.random() > 0.5 ? 1 : -1;
     const mk = modelKeys[i % modelKeys.length];
