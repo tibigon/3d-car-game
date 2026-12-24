@@ -323,26 +323,31 @@ try {
       }
 
       if (state.emoteType === 0) {
-        if (state.isFiring) {
-          playerHuman.armR.shoulder.rotation.set(Math.PI / 2 + state.aimPitch, 0, -0.05);
-          playerHuman.armR.elbow.rotation.set(0, 0, 0);
+        const recoil = state.fireCooldown > 0 ? Math.sin((state.fireCooldown / 15) * Math.PI) * 0.14 : 0;
+
+        if (state.isFiring || state.fireCooldown > 0) {
+          playerHuman.bodyPivot.rotation.y = 0.22;
+          playerHuman.armR.shoulder.rotation.set(Math.PI / 2.15 + state.aimPitch + recoil, -0.15, -0.05);
+          playerHuman.armR.elbow.rotation.set(0.18 - recoil * 0.5, 0, 0);
+
           if (state.currentWeapon >= 2) {
-            playerHuman.armL.shoulder.rotation.set(Math.PI / 2.2 + state.aimPitch, 0, 0.45);
-            playerHuman.armL.elbow.rotation.set(0.5, 0, 0);
+            playerHuman.armL.shoulder.rotation.set(Math.PI / 2.5 + state.aimPitch + recoil * 0.7, 0.35, 0.45);
+            playerHuman.armL.elbow.rotation.set(0.75, 0, 0);
           } else {
-            playerHuman.armL.shoulder.rotation.set(0.25, 0, 0.15);
-            playerHuman.armL.elbow.rotation.set(0.4, 0, 0);
+            playerHuman.armL.shoulder.rotation.set(Math.PI / 2.2 + state.aimPitch + recoil, 0.42, 0.25);
+            playerHuman.armL.elbow.rotation.set(0.35, 0, 0);
           }
         } else {
-          playerHuman.armR.shoulder.rotation.set(0.65, 0, -0.08);
-          playerHuman.armR.elbow.rotation.set(0.45, 0, 0);
+          playerHuman.bodyPivot.rotation.y = 0;
+          playerHuman.armR.shoulder.rotation.set(0.55, -0.1, -0.08);
+          playerHuman.armR.elbow.rotation.set(0.55, 0, 0);
           if (state.currentWeapon >= 2) {
-            playerHuman.armL.shoulder.rotation.set(0.75, 0, 0.42);
-            playerHuman.armL.elbow.rotation.set(0.65, 0, 0);
+            playerHuman.armL.shoulder.rotation.set(0.65, 0.3, 0.4);
+            playerHuman.armL.elbow.rotation.set(0.75, 0, 0);
           } else {
-            const armSwing = isMoving ? -Math.sin(walkCycle) * 0.5 : 0;
+            const armSwing = isMoving ? -Math.sin(walkCycle) * 0.45 : 0;
             playerHuman.armL.shoulder.rotation.set(armSwing, 0, 0.1);
-            playerHuman.armL.elbow.rotation.set(0.25, 0, 0);
+            playerHuman.armL.elbow.rotation.set(0.2, 0, 0);
           }
         }
       }
