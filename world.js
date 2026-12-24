@@ -256,13 +256,13 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   return { group: root, bodyPivot, armL, armR, legL, legR, pistolMesh, rifleMesh, rpgMesh, muzzleFlash };
 }
 
-// 車両生成（1台目: car.glb, 2台目: car3.glb ランボルギーニ）
+// 車両生成（car1: car.glb, car2: car2.glb ランボルギーニ の2種類）
 const texLoader = new THREE.TextureLoader();
 const carColorMap = texLoader.load('./colormap.png');
 carColorMap.flipY = false;
 carColorMap.colorSpace = THREE.SRGBColorSpace;
 
-const cachedModels = { car1: null, car3: null };
+const cachedModels = { car1: null, car2: null };
 
 function applyKenneyTexture(modelScene) {
   modelScene.traverse((child) => {
@@ -292,7 +292,7 @@ function setupPolyCarMaterial(modelScene) {
 }
 
 loader.load('./car.glb', (g) => { applyKenneyTexture(g.scene); cachedModels.car1 = g.scene; });
-loader.load('./car3.glb', (g) => { setupPolyCarMaterial(g.scene); cachedModels.car3 = g.scene; }, undefined, () => {});
+loader.load('./car2.glb', (g) => { setupPolyCarMaterial(g.scene); cachedModels.car2 = g.scene; }, undefined, () => {});
 
 export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
   const root = new THREE.Group();
@@ -350,19 +350,29 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
     mainBody.add(clone);
   }
 
-  const isLambo = (modelKey === 'car3');
-  const srcModel = cachedModels[modelKey] || cachedModels.car1;
-  if (srcModel) {
-    attachModel(srcModel, isLambo && !!cachedModels.car3);
+  const isLambo = (modelKey === 'car2');
+  if (isLambo) {
+    if (cachedModels.car2) {
+      attachModel(cachedModels.car2, true);
+    } else {
+      loader.load('./car2.glb', (g) => {
+        setupPolyCarMaterial(g.scene);
+        cachedModels.car2 = g.scene;
+        attachModel(g.scene, true);
+      }, undefined, () => {
+        if (cachedModels.car1) attachModel(cachedModels.car1, false);
+      });
+    }
   } else {
-    const file = isLambo ? './car3.glb' : './car.glb';
-    loader.load(file, (g) => {
-      if (isLambo) setupPolyCarMaterial(g.scene); else applyKenneyTexture(g.scene);
-      cachedModels[modelKey] = g.scene;
-      attachModel(g.scene, isLambo);
-    }, undefined, () => {
-      loader.load('./car.glb', (g) => { applyKenneyTexture(g.scene); attachModel(g.scene, false); });
-    });
+    if (cachedModels.car1) {
+      attachModel(cachedModels.car1, false);
+    } else {
+      loader.load('./car.glb', (g) => {
+        applyKenneyTexture(g.scene);
+        cachedModels.car1 = g.scene;
+        attachModel(g.scene, false);
+      });
+    }
   }
 
   const doorPivotL = new THREE.Group();
