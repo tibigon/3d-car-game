@@ -9,7 +9,6 @@ export const gunShopZone = { x: -45, z: -45 };
 export const bankZone = { x: 110, z: -45 };
 
 export function getTerrainHeight(x, z) {
-  // 高架ハイウェイ（X = 360 の上空高さ14m と 登りスロープ）
   if (Math.abs(x - 360) < 9.5) {
     if (z >= -260 && z <= 260) return 14;
     if (z > 260 && z <= 360) return 14 * (1 - (z - 260) / 100);
@@ -40,13 +39,11 @@ export function buildEnvironment(scene) {
   sun.shadow.camera.left = -350; sun.shadow.camera.right = 350; sun.shadow.camera.top = 350; sun.shadow.camera.bottom = -350;
   sun.shadow.bias = -0.0004; scene.add(sun);
 
-  // 地形メッシュ
   const tGeo = new THREE.PlaneGeometry(worldSize, worldSize, 140, 140);
   tGeo.rotateX(-Math.PI / 2);
   const pos = tGeo.attributes.position, cols = [];
   for (let i = 0; i < pos.count; i++) {
     const vx = pos.getX(i), vz = pos.getZ(i);
-    // 地形のベース高さ（ハイウェイは別メッシュで描画するため除外）
     let vy = 0;
     if (vz >= 450) vy = Math.max(-8, -(vz - 450) * 0.04);
     else if (!(vz > -450 && vz < 450 && Math.abs(vx) < 850)) {
@@ -62,12 +59,10 @@ export function buildEnvironment(scene) {
   const tMesh = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   tMesh.receiveShadow = true; scene.add(tMesh);
 
-  // 海面
   const oceanGeo = new THREE.PlaneGeometry(worldSize, 750, 40, 20);
   const ocean = new THREE.Mesh(oceanGeo, new THREE.MeshStandardMaterial({ color: 0x082f49, roughness: 0.12, metalness: 0.9, transparent: true, opacity: 0.92 }));
   ocean.rotation.x = -Math.PI / 2; ocean.position.set(0, -1.5, 820); scene.add(ocean);
 
-  // アスファルト道路＆横断歩道
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.72 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
@@ -83,7 +78,6 @@ export function buildEnvironment(scene) {
     scene.add(r, l);
   });
 
-  // 交差点の横断歩道（ゼブラゾーン）
   roadX.forEach(x => {
     roadZ.forEach(z => {
       for (let s = -6; s <= 6; s += 3) {
@@ -96,7 +90,6 @@ export function buildEnvironment(scene) {
     });
   });
 
-  // 名所①：立体高架ハイウェイ（X = 360 上空14m）＆ 登りスロープ
   const hwDeck = new THREE.Mesh(new THREE.BoxGeometry(19, 1.2, 520), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }));
   hwDeck.position.set(360, 13.4, 0); hwDeck.castShadow = true; hwDeck.receiveShadow = true;
   const hwGuardL = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 520), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
@@ -104,12 +97,10 @@ export function buildEnvironment(scene) {
   const hwGuardR = hwGuardL.clone(); hwGuardR.position.set(369, 14.5, 0);
   scene.add(hwDeck, hwGuardL, hwGuardR);
 
-  // ハイウェイ橋脚
   for (let pz = -240; pz <= 240; pz += 60) {
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 14, 12), new THREE.MeshStandardMaterial({ color: 0x64748b }));
     pillar.position.set(360, 7, pz); pillar.castShadow = true; scene.add(pillar);
   }
-  // ハイウェイ登りスロープ（前後2箇所）
   const slopeGeo = new THREE.BoxGeometry(19, 1.0, 101);
   const slopeF = new THREE.Mesh(slopeGeo, roadMat);
   slopeF.position.set(360, 6.7, 310); slopeF.rotation.x = Math.atan2(14, 100);
@@ -117,7 +108,6 @@ export function buildEnvironment(scene) {
   slopeB.position.set(360, 6.7, -310); slopeB.rotation.x = -Math.atan2(14, 100);
   scene.add(slopeF, slopeB);
 
-  // 名所②：サンタモニカ風・巨大桟橋（ピア）＆ネオン観覧車（X = -180 の南海岸）
   const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(22, 1.2, 240), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
   pierDeck.position.set(-180, 1.2, 560); pierDeck.receiveShadow = true;
   scene.add(pierDeck);
@@ -127,7 +117,7 @@ export function buildEnvironment(scene) {
     const postR = postL.clone(); postR.position.set(-171, -1, pz);
     scene.add(postL, postR);
   }
-  // 巨大ネオン観覧車
+
   const ferrisGroup = new THREE.Group();
   ferrisGroup.position.set(-180, 26, 650);
   const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(20, 0.7, 10, 36), new THREE.MeshBasicMaterial({ color: 0xec4899 }));
@@ -138,7 +128,6 @@ export function buildEnvironment(scene) {
   ferrisGroup.add(wheelRing, innerRing, legA, legB);
   scene.add(ferrisGroup);
 
-  // 名所③：北の山岳斜面に「VINEWOOD」巨大立体文字サイン
   const vineCanvas = document.createElement('canvas'); vineCanvas.width = 1024; vineCanvas.height = 192;
   const vCtx = vineCanvas.getContext('2d');
   vCtx.fillStyle = '#ffffff'; vCtx.font = '900 135px sans-serif'; vCtx.textAlign = 'center'; vCtx.textBaseline = 'middle';
@@ -151,7 +140,6 @@ export function buildEnvironment(scene) {
   vineSign.position.set(0, 95, -660);
   scene.add(vineSign);
 
-  // ビル・街灯・公園・メイズバンクタワー
   const makeTex = (bg, win) => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 128;
     const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 64, 128);
@@ -184,7 +172,6 @@ export function buildEnvironment(scene) {
     scene.add(pole, bulb);
   };
 
-  // 名所④：ダウンタウン中央に「メイズバンク風・巨大円筒超高層タワー」（X = -90, Z = 90）
   const mazeTower = new THREE.Mesh(
     new THREE.CylinderGeometry(28, 32, 230, 24),
     new THREE.MeshStandardMaterial({ map: tex2, metalness: 0.8, roughness: 0.12 })
@@ -201,7 +188,6 @@ export function buildEnvironment(scene) {
     for (let j = 0; j < roadZ.length - 1; j++) {
       const cx = (roadX[i] + roadX[i + 1]) / 2, cz = (roadZ[j] + roadZ[j + 1]) / 2;
 
-      // 1区画（X=90, Z=90）は緑の芝生＆噴水のある「リージャン・スクエア風セントラル公園」にする
       if (Math.abs(cx - 90) < 10 && Math.abs(cz - 90) < 10) {
         const park = new THREE.Mesh(new THREE.BoxGeometry(158, 0.3, 158), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 }));
         park.position.set(cx, 0.15, cz); park.receiveShadow = true;
@@ -222,7 +208,7 @@ export function buildEnvironment(scene) {
       [[-38, -38], [38, -38], [-38, 38], [38, 38]].forEach(([ox, oz], idx) => {
         const bx = cx + ox, bz = cz + oz;
         if (Math.hypot(bx - gunShopZone.x, bz - gunShopZone.z) < 42 || Math.hypot(bx - bankZone.x, bz - bankZone.z) < 42) return;
-        if (Math.hypot(bx - (-90), bz - 90) < 55) return; // メイズバンクタワー周辺を空ける
+        if (Math.hypot(bx - (-90), bz - 90) < 55) return;
         const w = 40 + Math.random() * 14, d = 40 + Math.random() * 14, h = 38 + Math.random() * 115;
         const texChoice = (i + idx) % 3 === 0 ? tex1 : (i + idx) % 3 === 1 ? tex2 : tex3;
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: texChoice, metalness: 0.72, roughness: 0.15 }));
@@ -426,15 +412,53 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
   root.rotation.y = rotY;
   const mainBody = new THREE.Group();
   const wheels = [], frontWheelPivots = [];
+  const isLambo = (modelKey === 'car2');
 
   const cockpit = new THREE.Group();
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.45), new THREE.MeshStandardMaterial({ color: 0x111827 }));
-  dash.position.set(0, 0.85, -0.75);
-  const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 8, 20), new THREE.MeshStandardMaterial({ color: 0x090d16 }));
-  steeringWheel.position.set(-0.38, 1.02, -0.52);
+  const dash = new THREE.Mesh(
+    new THREE.BoxGeometry(isLambo ? 1.1 : 1.35, 0.22, 0.35),
+    new THREE.MeshStandardMaterial({ color: 0x090d16 })
+  );
+  dash.position.set(0, isLambo ? 0.56 : 0.82, -0.55);
+
+  const steeringWheel = new THREE.Mesh(
+    new THREE.TorusGeometry(0.14, 0.02, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0x111827 })
+  );
+  steeringWheel.position.set(isLambo ? -0.32 : -0.38, isLambo ? 0.68 : 0.96, -0.38);
   steeringWheel.rotation.x = -0.45;
   cockpit.add(dash, steeringWheel);
   root.add(cockpit);
+
+  function buildCustomSportWheels() {
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+    const wheelPositions = [
+      { x: -0.82, y: 0.34, z: -1.35, isFront: true },
+      { x:  0.82, y: 0.34, z: -1.35, isFront: true },
+      { x: -0.84, y: 0.36, z:  1.35, isFront: false },
+      { x:  0.84, y: 0.36, z:  1.35, isFront: false }
+    ];
+    wheelPositions.forEach(wp => {
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(wp.x, wp.y, wp.z);
+
+      const spinPivot = new THREE.Group();
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(wp.y, wp.y, 0.26, 18), tireMat);
+      tire.rotation.z = Math.PI / 2;
+      tire.castShadow = true;
+
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(wp.y * 0.62, wp.y * 0.62, 0.27, 12), rimMat);
+      rim.rotation.z = Math.PI / 2;
+
+      spinPivot.add(tire, rim);
+      steerPivot.add(spinPivot);
+      root.add(steerPivot);
+
+      if (wp.isFront) frontWheelPivots.push(steerPivot);
+      wheels.push({ mesh: spinPivot, isRotated90: false });
+    });
+  }
 
   function attachModel(src, isPolyLambo) {
     const clone = src.clone();
@@ -443,7 +467,7 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
       const box = new THREE.Box3().setFromObject(clone);
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z) || 1;
-      const autoScale = 4.8 / maxDim;
+      const autoScale = 4.6 / maxDim;
       clone.scale.setScalar(autoScale);
 
       if (size.x > size.z * 1.2) {
@@ -452,50 +476,59 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
         clone.rotation.y = Math.PI;
       }
 
+      let hidOriginalWheels = false;
+      clone.traverse((child) => {
+        if (child.isMesh && child.name && (child.name.toLowerCase().includes('wheel') || child.name.toLowerCase().includes('tire'))) {
+          child.visible = false;
+          hidOriginalWheels = true;
+        }
+      });
+
       const scaledBox = new THREE.Box3().setFromObject(clone);
       clone.position.y -= scaledBox.min.y;
+      if (hidOriginalWheels) {
+        clone.position.y += 0.08;
+        buildCustomSportWheels();
+      }
     } else {
       applyKenneyTexture(clone);
       clone.rotation.y = Math.PI;
       clone.scale.set(1.9, 1.9, 1.9);
+
+      clone.updateMatrixWorld(true);
+      const wheelMeshes = [];
+      clone.traverse((child) => {
+        if (child.isMesh && child.name && child.name.toLowerCase().includes('wheel')) {
+          wheelMeshes.push(child);
+        }
+      });
+
+      wheelMeshes.forEach((child) => {
+        const wheelPivot = new THREE.Group();
+        const box = new THREE.Box3().setFromObject(child);
+        const center = box.getCenter(new THREE.Vector3());
+        child.parent.worldToLocal(center);
+        wheelPivot.position.copy(center);
+
+        child.parent.add(wheelPivot);
+        child.position.sub(center);
+        wheelPivot.add(child);
+
+        if (child.name.toLowerCase().includes('front')) {
+          const steerPivot = new THREE.Group();
+          steerPivot.position.copy(wheelPivot.position);
+          wheelPivot.position.set(0, 0, 0);
+          wheelPivot.parent.add(steerPivot);
+          steerPivot.add(wheelPivot);
+          frontWheelPivots.push(steerPivot);
+        }
+        wheels.push({ mesh: wheelPivot, isRotated90: false });
+      });
     }
-
-    clone.updateMatrixWorld(true);
-    const carRotationY = clone.rotation.y;
-    const wheelMeshes = [];
-    clone.traverse((child) => {
-      if (child.isMesh && child.name && child.name.toLowerCase().includes('wheel')) {
-        wheelMeshes.push(child);
-      }
-    });
-
-    wheelMeshes.forEach((child) => {
-      const wheelPivot = new THREE.Group();
-      const box = new THREE.Box3().setFromObject(child);
-      const center = box.getCenter(new THREE.Vector3());
-      child.parent.worldToLocal(center);
-      wheelPivot.position.copy(center);
-
-      child.parent.add(wheelPivot);
-      child.position.sub(center);
-      wheelPivot.add(child);
-
-      if (child.name.toLowerCase().includes('front')) {
-        const steerPivot = new THREE.Group();
-        steerPivot.position.copy(wheelPivot.position);
-        wheelPivot.position.set(0, 0, 0);
-        wheelPivot.parent.add(steerPivot);
-        steerPivot.add(wheelPivot);
-        frontWheelPivots.push(steerPivot);
-      }
-
-      wheels.push({ mesh: wheelPivot, isRotated90: Math.abs(carRotationY - Math.PI / 2) < 0.1 });
-    });
 
     mainBody.add(clone);
   }
 
-  const isLambo = (modelKey === 'car2');
   if (isLambo) {
     if (cachedModels.car2) {
       attachModel(cachedModels.car2, true);
@@ -526,8 +559,8 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
   let driver = null;
   if (hasDriver) {
     driver = createHuman(Math.random() * 0xffffff, 0x1e272e, false);
-    driver.group.position.set(-0.38, 0.32, 0.05);
-    driver.group.scale.setScalar(0.8);
+    driver.group.position.set(isLambo ? -0.32 : -0.38, isLambo ? 0.12 : 0.32, 0.05);
+    driver.group.scale.setScalar(isLambo ? 0.68 : 0.8);
     root.add(driver.group);
   }
 
