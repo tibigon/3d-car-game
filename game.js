@@ -28,7 +28,6 @@ try {
     return c;
   }
 
-  // スタート直後のあなたの車を car2（ランボルギーニ）に設定
   spawnCar('car2', 0, 0, 0, false);
 
   const modelKeys = ['car1', 'car2'];
@@ -211,7 +210,10 @@ try {
 
       car.mainBody.rotation.z = -car.steerAngle * car.speed * 0.18;
       car.mainBody.rotation.x = car.speed * 0.04;
-      car.wheels.forEach(w => { w.rotation.x += car.speed * 2.2; });
+      car.wheels.forEach(w => {
+        if (w.isRotated90) w.mesh.rotation.z -= car.speed * 2.2;
+        else w.mesh.rotation.x += car.speed * 2.2;
+      });
 
       const nx = car.root.position.x - Math.sin(car.root.rotation.y) * car.speed;
       const nz = car.root.position.z - Math.cos(car.root.rotation.y) * car.speed;
@@ -385,7 +387,10 @@ try {
       if (c.isNpc && !c.isDestroyed) {
         const dist = c.root.position.distanceTo(state.isDriving ? car.root.position : playerHuman.group.position);
         const s = dist < 13 ? 0 : c.baseSpeed;
-        c.wheels.forEach(w => w.rotation.x += s * 2.2);
+        c.wheels.forEach(w => {
+          if (w.isRotated90) w.mesh.rotation.z -= s * 2.2;
+          else w.mesh.rotation.x += s * 2.2;
+        });
         c.root.position.x -= Math.sin(c.root.rotation.y) * s; c.root.position.z -= Math.cos(c.root.rotation.y) * s;
         if (c.root.position.x > 800) c.root.position.x = -800; if (c.root.position.x < -800) c.root.position.x = 800;
         if (c.root.position.z > 400) c.root.position.z = -400; if (c.root.position.z < -400) c.root.position.z = 400;
