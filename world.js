@@ -256,13 +256,15 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   return { group: root, bodyPivot, armL, armR, legL, legR, pistolMesh, rifleMesh, rpgMesh, muzzleFlash };
 }
 
+// 車両生成（1台目: car.glb, 2台目: car3.glb ランボルギーニ）
 const texLoader = new THREE.TextureLoader();
 const carColorMap = texLoader.load('./colormap.png');
 carColorMap.flipY = false;
 carColorMap.colorSpace = THREE.SRGBColorSpace;
 
-const cachedModels = { car1: null, car2: null, car3: null };
-function applyColorTexture(modelScene) {
+const cachedModels = { car1: null, car3: null };
+
+function applyKenneyTexture(modelScene) {
   modelScene.traverse((child) => {
     if (child.isMesh && child.material) {
       child.material = child.material.clone();
@@ -276,13 +278,26 @@ function applyColorTexture(modelScene) {
   });
 }
 
-loader.load('./car.glb', (g) => { applyColorTexture(g.scene); cachedModels.car1 = g.scene; });
-loader.load('./car2.glb', (g) => { applyColorTexture(g.scene); cachedModels.car2 = g.scene; }, undefined, () => {});
-loader.load('./car3.glb', (g) => { applyColorTexture(g.scene); cachedModels.car3 = g.scene; }, undefined, () => {});
+function setupPolyCarMaterial(modelScene) {
+  modelScene.traverse((child) => {
+    if (child.isMesh && child.material) {
+      child.material = child.material.clone();
+      child.material.metalness = 0.45;
+      child.material.roughness = 0.22;
+      child.material.needsUpdate = true;
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+}
+
+loader.load('./car.glb', (g) => { applyKenneyTexture(g.scene); cachedModels.car1 = g.scene; });
+loader.load('./car3.glb', (g) => { setupPolyCarMaterial(g.scene); cachedModels.car3 = g.scene; }, undefined, () => {});
 
 export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
   const root = new THREE.Group();
-  root.position.set(x, 0, z); root.rotation.y = rotY;
+  root.position.set(x, 0, z);
+  root.rotation.y = rotY;
   const mainBody = new THREE.Group();
   const wheels = [], frontWheelPivots = [];
 
@@ -290,21 +305,43 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
   const dash = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.45), new THREE.MeshStandardMaterial({ color: 0x111827 }));
   dash.position.set(0, 0.85, -0.75);
   const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 8, 20), new THREE.MeshStandardMaterial({ color: 0x090d16 }));
-  steeringWheel.position.set(-0.38, 1.02, -0.52); steeringWheel.rotation.x = -0.45;
+  steeringWheel.position.set(-0.38, 1.02, -0.52);
+  steeringWheel.rotation.x = -0.45;
   cockpit.add(dash, steeringWheel);
   root.add(cockpit);
 
-  function attachModel(src) {
+  function attachModel(src, isPolyLambo) {
     const clone = src.clone();
-    applyColorTexture(clone);
-    clone.rotation.y = Math.PI;
-    clone.scale.set(1.9, 1.9, 1.9);
+    if (isPolyLambo) {
+      setupPolyCarMaterial(clone);
+      const box = new THREE.Box3().setFromObject(clone);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const autoScale = 4.8 / maxDim;
+      clone.scale.setScalar(autoScale);
+
+      if (size.x > size.z * 1.2) {
+        clone.rotation.y = Math.PI / 2;
+      } else {
+        clone.rotation.y = Math.PI;
+      }
+
+      const scaledBox = new THREE.Box3().setFromObject(clone);
+      clone.position.y -= scaledBox.min.y;
+    } else {
+      applyKenneyTexture(clone);
+      clone.rotation.y = Math.PI;
+      clone.scale.set(1.9, 1.9, 1.9);
+    }
+
     clone.traverse((child) => {
       if (child.name && child.name.toLowerCase().includes('wheel')) {
         if (child.name.toLowerCase().includes('front')) {
           const sp = new THREE.Group();
-          sp.position.copy(child.position); child.position.set(0, 0, 0);
-          child.parent.add(sp); sp.add(child);
+          sp.position.copy(child.position);
+          child.position.set(0, 0, 0);
+          child.parent.add(sp);
+          sp.add(child);
           frontWheelPivots.push(sp);
         }
         wheels.push(child);
@@ -313,13 +350,18 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
     mainBody.add(clone);
   }
 
+  const isLambo = (modelKey === 'car3');
   const srcModel = cachedModels[modelKey] || cachedModels.car1;
   if (srcModel) {
-    attachModel(srcModel);
+    attachModel(srcModel, isLambo && !!cachedModels.car3);
   } else {
-    const file = modelKey === 'car3' ? './car3.glb' : modelKey === 'car2' ? './car2.glb' : './car.glb';
-    loader.load(file, (g) => { applyColorTexture(g.scene); cachedModels[modelKey] = g.scene; attachModel(g.scene); }, undefined, () => {
-      loader.load('./car.glb', (g) => { applyColorTexture(g.scene); attachModel(g.scene); });
+    const file = isLambo ? './car3.glb' : './car.glb';
+    loader.load(file, (g) => {
+      if (isLambo) setupPolyCarMaterial(g.scene); else applyKenneyTexture(g.scene);
+      cachedModels[modelKey] = g.scene;
+      attachModel(g.scene, isLambo);
+    }, undefined, () => {
+      loader.load('./car.glb', (g) => { applyKenneyTexture(g.scene); attachModel(g.scene, false); });
     });
   }
 
@@ -329,15 +371,18 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
   let driver = null;
   if (hasDriver) {
     driver = createHuman(Math.random() * 0xffffff, 0x1e272e, false);
-    driver.group.position.set(-0.38, 0.32, 0.05); driver.group.scale.setScalar(0.8);
+    driver.group.position.set(-0.38, 0.32, 0.05);
+    driver.group.scale.setScalar(0.8);
     root.add(driver.group);
   }
 
   scene.add(root);
   return {
     root, mainBody, steeringWheel, wheels, frontWheelPivots, steerAngle: 0, doorPivotL,
-    driver, isNpc: hasDriver, name: modelKey === 'car3' ? 'スポーツカー' : modelKey === 'car2' ? 'パトカー/SUV' : 'カスタム車両',
-    maxSpeed: modelKey === 'car3' ? 0.054 : 0.044, speed: 0, hp: 120, maxHp: 120,
+    driver, isNpc: hasDriver,
+    name: isLambo ? 'ランボルギーニ' : 'カスタム車両',
+    maxSpeed: isLambo ? 0.062 : 0.044,
+    speed: 0, hp: 140, maxHp: 140,
     isDestroyed: false, doorOpenTimer: 0, baseSpeed: 0.28 + Math.random() * 0.14
   };
 }
