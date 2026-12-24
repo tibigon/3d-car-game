@@ -218,22 +218,27 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
     const sBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.65), gMat); sBox.position.set(0, -0.25, -0.25);
     rpgMesh.add(sBox); rpgMesh.visible = false;
 
-    const bindGlbGun = (file, targetGroup, scale, posZ) => {
+    const bindGlbGun = (file, targetGroup, targetLength) => {
       loader.load(file, (gltf) => {
         targetGroup.clear();
         const m = gltf.scene.clone();
+        const box = new THREE.Box3().setFromObject(m);
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scale = targetLength / maxDim;
         m.scale.setScalar(scale);
+
         m.rotation.set(Math.PI / 2, Math.PI, 0);
-        m.position.set(0, -0.25, posZ);
+        m.position.set(0, -0.25 - (targetLength * 0.28), -0.05);
         targetGroup.add(m);
       }, undefined, () => {});
     };
-    bindGlbGun('./Pistol.glb', pistolMesh, 0.14, -0.06);
-    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.17, -0.14);
-    bindGlbGun('./Shotgun.glb', rpgMesh, 0.17, -0.16);
+    bindGlbGun('./Pistol.glb', pistolMesh, 0.26);
+    bindGlbGun('./Assault Rifle.glb', rifleMesh, 0.68);
+    bindGlbGun('./Shotgun.glb', rpgMesh, 0.72);
 
     muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-    muzzleFlash.position.set(0, -0.58, -0.04); muzzleFlash.visible = false;
+    muzzleFlash.position.set(0, -0.75, -0.05); muzzleFlash.visible = false;
     armR.elbow.add(pistolMesh, rifleMesh, rpgMesh, muzzleFlash);
   }
 
