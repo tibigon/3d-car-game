@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>3D Los Santos Crime & Shop</title>
+  <title>3D Los Santos Open World</title>
   <style>
-    body { margin: 0; overflow: hidden; user-select: none; background: #141824; font-family: sans-serif; }
+    body { margin: 0; overflow: hidden; user-select: none; background: #0f172a; font-family: sans-serif; }
     #ui {
       position: absolute; top: 12px; left: 12px; z-index: 10; color: #fff;
-      background: rgba(12,16,24,0.86); padding: 12px 16px; border-radius: 10px;
+      background: rgba(12,16,24,0.88); padding: 12px 16px; border-radius: 10px;
       border: 1px solid rgba(255,255,255,0.2); display: flex; flex-direction: column; gap: 5px;
     }
     #hpBarWrap { width: 185px; height: 8px; background: rgba(255,255,255,0.2); border-radius: 4px; overflow: hidden; }
@@ -22,24 +22,22 @@
       padding: 5px 8px; font-size: 11px; font-weight: bold; background: #8e44ad;
       color: #fff; border: none; border-radius: 5px; cursor: pointer; margin-top: 2px;
     }
-    /* 武器ショップUI（店舗に入ると自動表示） */
-    #shopModal {
+    .modal-box {
       display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      background: rgba(15, 23, 42, 0.95); border: 2px solid #f59e0b; border-radius: 14px;
-      padding: 20px; z-index: 50; color: #fff; width: 310px; text-align: center;
-      box-shadow: 0 10px 35px rgba(0,0,0,0.8);
+      background: rgba(15, 23, 42, 0.96); border: 2px solid #f59e0b; border-radius: 14px;
+      padding: 20px; z-index: 50; color: #fff; width: 320px; text-align: center;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.85);
     }
-    #shopModal h3 { margin: 0 0 12px 0; color: #fbbf24; font-size: 18px; }
+    .modal-box h3 { margin: 0 0 12px 0; color: #fbbf24; font-size: 18px; }
     .shop-item {
       display: flex; justify-content: space-between; align-items: center;
-      background: rgba(255,255,255,0.08); padding: 8px 12px; border-radius: 8px; margin-bottom: 8px;
+      background: rgba(255,255,255,0.08); padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 13px;
     }
     .shop-buy {
       background: #16a34a; color: #fff; border: none; padding: 6px 12px;
       border-radius: 6px; font-weight: bold; cursor: pointer;
     }
-    .shop-buy:active { background: #15803d; }
-    #closeShop {
+    .close-btn {
       margin-top: 8px; background: #ef4444; color: #fff; border: none;
       padding: 8px 20px; border-radius: 6px; font-weight: bold; cursor: pointer; width: 100%;
     }
@@ -52,12 +50,12 @@
       width: 4px; height: 4px; background: #ff3b30; border-radius: 50%;
     }
     #minimap {
-      position: absolute; top: 12px; right: 12px; z-index: 10; width: 156px; height: 156px;
-      border: 2px solid rgba(255,255,255,0.6); border-radius: 50%; background: rgba(10,14,22,0.85);
+      position: absolute; top: 12px; right: 12px; z-index: 10; width: 164px; height: 164px;
+      border: 2px solid rgba(255,255,255,0.65); border-radius: 50%; background: rgba(10,14,22,0.88);
     }
     #msgBanner {
-      position: absolute; top: 16%; left: 50%; transform: translateX(-50%); color: #fff; font-size: 17px; font-weight: bold;
-      background: rgba(0,0,0,0.8); padding: 8px 20px; border-radius: 20px; pointer-events: none; z-index: 20; opacity: 0; transition: opacity 0.25s;
+      position: absolute; top: 16%; left: 50%; transform: translateX(-50%); color: #fff; font-size: 16px; font-weight: bold;
+      background: rgba(0,0,0,0.82); padding: 8px 20px; border-radius: 20px; pointer-events: none; z-index: 20; opacity: 0; transition: opacity 0.25s;
     }
     #error-box {
       display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -78,37 +76,38 @@
 </head>
 <body>
   <div id="ui">
-    <div style="font-size:10px; color:#ccc;">WASD:移動 | <b>F</b>:乗降 | <b>C</b>:車内 | <b>E</b>:エモート | <b>1-3</b>:武器</div>
-    <div id="moneyText">$ 500</div>
-    <div id="statusText">DRIVING // カスタム車両</div>
-    <div id="weaponText">WEAPON // ハンドガン</div>
-    <div id="ammoText">AMMO // 24 発</div>
+    <div style="font-size:10px; color:#ccc;">WASD:移動 | <b>F</b>:乗降 | <b>Shift</b>:ニトロ/ウイリー | <b>E</b>:エモート</div>
+    <div id="moneyText">$ 1,000</div>
+    <div id="statusText">DRIVING // ランボルギーニ</div>
+    <div id="weaponText">WEAPON // ピストル</div>
+    <div id="ammoText">AMMO // 30 発</div>
     <div id="speedometer">0 KM/H</div>
     <div id="hpBarWrap"><div id="hpBar"></div></div>
     <button id="gyroBtn">ジャイロ照準 ON / OFF</button>
   </div>
 
-  <!-- 武器＆弾薬ショップ画面 -->
-  <div id="shopModal">
+  <!-- 武器ショップ -->
+  <div id="shopModal" class="modal-box">
     <h3>🔫 AMMU-NATION 武器ショップ</h3>
-    <div class="shop-item">
-      <span>ハンドガン弾 (+30発)</span>
-      <button class="shop-buy" id="buyPistolAmmo">$ 100</button>
-    </div>
-    <div class="shop-item">
-      <span>アサルトライフル＋弾90発</span>
-      <button class="shop-buy" id="buyRifle">$ 400</button>
-    </div>
-    <div class="shop-item">
-      <span>ロケットランチャー＋弾3発</span>
-      <button class="shop-buy" id="buyRpg">$ 1,000</button>
-    </div>
-    <button id="closeShop">店を出る</button>
+    <div class="shop-item"><span>ピストル弾 (+30発)</span><button class="shop-buy" id="buyPistolAmmo">$ 100</button></div>
+    <div class="shop-item"><span>アサルトライフル＋弾90発</span><button class="shop-buy" id="buyRifle">$ 400</button></div>
+    <div class="shop-item"><span>ショットガン＋弾12発</span><button class="shop-buy" id="buyRpg">$ 1,000</button></div>
+    <button class="close-btn" id="closeShop">店を出る</button>
+  </div>
+
+  <!-- バイク＆車両カスタムガレージ -->
+  <div id="customModal" class="modal-box" style="border-color: #38bdf8;">
+    <h3 style="color:#38bdf8;">🏍️ LOS SANTOS CUSTOMS 改造ガレージ</h3>
+    <div class="shop-item"><span>エンジン最高速チューン (+35%)</span><button class="shop-buy" id="tuneSpeed">$ 300</button></div>
+    <div class="shop-item"><span>ニトロブースト搭載 (Shiftキー)</span><button class="shop-buy" id="tuneNitro">$ 400</button></div>
+    <div class="shop-item"><span>カラー変更：ネオンブルー</span><button class="shop-buy" id="paintBlue">$ 150</button></div>
+    <div class="shop-item"><span>カラー変更：ゴールド</span><button class="shop-buy" id="paintGold">$ 200</button></div>
+    <button class="close-btn" id="closeCustom">ガレージを出る</button>
   </div>
 
   <div id="crosshair"></div>
   <div id="msgBanner"></div>
-  <canvas id="minimap" width="156" height="156"></canvas>
+  <canvas id="minimap" width="164" height="164"></canvas>
   <div id="error-box"></div>
   <div id="controls">
     <button class="ctrl-btn" id="emoteBtn">エモート</button>
