@@ -6,7 +6,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
     currentCar: allCars[0],
     isDriving: true,
     isFirstPerson: false,
-    money: 500,
+    money: 1000,
     msgTimer: 0,
     ammo: { 1: 30, 2: 0, 3: 0 },
     unlockedWeapons: { 1: true, 2: false, 3: false },
@@ -15,6 +15,8 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
     fireCooldown: 0,
     shopOpen: false,
     shopCooldown: 0,
+    customOpen: false,
+    customCooldown: 0,
     bankCooldown: 0,
     repairCooldown: 0,
     emoteType: 0,
@@ -35,11 +37,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
   const ammoText = document.getElementById('ammoText');
   const msgBanner = document.getElementById('msgBanner');
   const shopModal = document.getElementById('shopModal');
-
-  const buyRpgBtn = document.getElementById('buyRpg');
-  if (buyRpgBtn && buyRpgBtn.parentElement) {
-    buyRpgBtn.parentElement.querySelector('span').innerText = 'ショットガン＋弾12発';
-  }
+  const customModal = document.getElementById('customModal');
 
   function addMoney(amount) {
     state.money = Math.max(0, state.money + amount);
@@ -91,7 +89,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
 
   function switchWeapon(num) {
     if (!state.unlockedWeapons[num]) {
-      showMessage('未所持の武器です！黄色の光の柱の武器ショップで買えます');
+      showMessage('未所持の武器です！黄色の光の柱（武器屋）で買えます');
       return;
     }
     state.currentWeapon = num;
@@ -103,7 +101,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
     updateAmmoUI();
   }
 
-  // ショップ購入イベント
+  // 武器ショップ購入イベント
   document.getElementById('buyPistolAmmo').addEventListener('click', () => {
     if (state.money < 100) { showMessage('お金が足りません（強盗して稼ごう！）'); return; }
     addMoney(-100); state.ammo[1] += 30; updateAmmoUI();
@@ -130,18 +128,67 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
     state.shopCooldown = 180;
   });
 
-  // エモート発動
+  // バイク＆車両カスタムガレージ購入イベント
+  function applyVehiclePaint(hexColor) {
+    const car = state.currentCar;
+    if (car.paintMat) {
+      car.paintMat.color.setHex(hexColor);
+    } else {
+      car.mainBody.traverse((child) => {
+        if (child.isMesh && child.material && child.material.color) {
+          child.material = child.material.clone();
+          child.material.color.setHex(hexColor);
+        }
+      });
+    }
+  }
+
+  document.getElementById('tuneSpeed').addEventListener('click', () => {
+    if (state.money < 300) { showMessage('お金が足りません（$300必要）'); return; }
+    addMoney(-300);
+    state.currentCar.maxSpeed *= 1.35;
+    spawnParticles(state.currentCar.root.position, 20, 0x38bdf8, 0.4, 0.2, 30);
+    showMessage('⚡ エンジン最高速チューン完了！ (+35% UP)');
+  });
+
+  document.getElementById('tuneNitro').addEventListener('click', () => {
+    if (state.money < 400) { showMessage('お金が足りません（$400必要）'); return; }
+    addMoney(-400);
+    state.currentCar.hasNitro = true;
+    spawnParticles(state.currentCar.root.position, 25, 0xf97316, 0.5, 0.25, 35);
+    showMessage('🔥 ニトロブースト搭載完了！運転中に Shiftキー で爆速加速！');
+  });
+
+  document.getElementById('paintBlue').addEventListener('click', () => {
+    if (state.money < 150) { showMessage('お金が足りません（$150必要）'); return; }
+    addMoney(-150);
+    applyVehiclePaint(0x0284c7);
+    showMessage('🎨 ネオンブルーに全塗装しました！');
+  });
+
+  document.getElementById('paintGold').addEventListener('click', () => {
+    if (state.money < 200) { showMessage('お金が足りません（$200必要）'); return; }
+    addMoney(-200);
+    applyVehiclePaint(0xeab308);
+    showMessage('✨ ゴールドメタリックに全塗装しました！');
+  });
+
+  document.getElementById('closeCustom').addEventListener('click', () => {
+    customModal.style.display = 'none';
+    state.customOpen = false;
+    state.customCooldown = 180;
+  });
+
   function triggerEmote() {
-    if (state.isDriving) { showMessage('車から降りるとエモートできます（Fキー）'); return; }
+    if (state.isDriving) { showMessage('乗り物から降りるとエモートできます（Fキー）'); return; }
     state.emoteType = (state.emoteType % 3) + 1;
     state.emoteTimer = 240;
     const names = ['', '💃 ストリートダンス', '🙌 勝利のガッツポーズ', '👋 ウェーブ'];
     showMessage(`エモート: ${names[state.emoteType]}`);
   }
 
-  // 射撃処理（威嚇射撃強盗・ショットガン散弾対応）
   function shootGun() {
-    if (state.fireCooldown > 0 || state.shopOpen) return;
+    if (state.fireCooldown > 0 || state.shopOpen || state.customOpen) return;
     if (state.ammo[state.currentWeapon] <= 0) {
       showMessage('弾切れ！黄色い光の柱（武器ショップ）で弾を買ってください');
       state.fireCooldown = 30;
@@ -157,7 +204,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
     const totalYaw = baseYaw + state.aimYawOffset;
 
     if (state.isDriving) {
-      origin.copy(state.currentCar.root.position).add(new THREE.Vector3(-1.2, 1.15, -0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), baseYaw));
+      origin.copy(state.currentCar.root.position).add(new THREE.Vector3(-0.8, 1.1, -0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), baseYaw));
     } else {
       playerHuman.armR.shoulder.rotation.x = Math.PI / 2 + state.aimPitch;
       playerHuman.muzzleFlash.visible = true;
@@ -192,7 +239,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
 
       state.bullets.push({
         mesh: bm,
-        vel: dir.multiplyScalar(3.6),
+        vel: dir.multiplyScalar(3.8),
         damage: state.currentWeapon === 1 ? 25 : state.currentWeapon === 2 ? 15 : 22,
         life: state.currentWeapon === 3 ? 35 : 65
       });
@@ -202,11 +249,13 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
   function damageCar(carObj, amount) {
     if (carObj.isDestroyed) return;
     carObj.hp = Math.max(0, carObj.hp - amount);
-    carObj.mainBody.scale.z *= 0.975;
-    carObj.mainBody.scale.y *= 0.985;
+    if (!carObj.isBike) {
+      carObj.mainBody.scale.z *= 0.975;
+      carObj.mainBody.scale.y *= 0.985;
+    }
     if (carObj.hp <= 0) {
       carObj.isDestroyed = true; carObj.isNpc = false; carObj.speed = 0;
-      carObj.root.position.y += 1.4;
+      carObj.root.position.y += 1.2;
       spawnParticles(carObj.root.position, 35, 0xff4500, 0.85, 0.65, 55);
       spawnParticles(carObj.root.position, 25, 0x222222, 0.55, 0.95, 75);
       spawnCashDrop(carObj.root.position, 300);
@@ -214,10 +263,21 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
     }
   }
 
+  // 乗り降り＆強奪（バイク乗車時はプレイヤー人間がバイクに跨がる！）
   function toggleVehicle() {
     if (state.isDriving) {
-      state.isDriving = false; state.isFirstPerson = false; state.currentCar.doorOpenTimer = 42;
-      const exitOff = new THREE.Vector3(-2.2, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.currentCar.root.rotation.y);
+      state.isDriving = false; state.isFirstPerson = false;
+      if (state.currentCar.isBike) {
+        state.currentCar.root.remove(playerHuman.group);
+        scene.add(playerHuman.group);
+        playerHuman.group.scale.setScalar(1);
+        playerHuman.bodyPivot.rotation.set(0, 0, 0);
+        playerHuman.legL.hip.rotation.set(0, 0, 0);
+        playerHuman.legR.hip.rotation.set(0, 0, 0);
+        playerHuman.legL.knee.rotation.x = 0;
+        playerHuman.legR.knee.rotation.x = 0;
+      }
+      const exitOff = new THREE.Vector3(-1.8, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.currentCar.root.rotation.y);
       const px = state.currentCar.root.position.x + exitOff.x, pz = state.currentCar.root.position.z + exitOff.z;
       playerHuman.group.position.set(px, getTerrainHeight(px, pz), pz);
       playerHuman.group.rotation.y = state.currentCar.root.rotation.y;
@@ -231,10 +291,10 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
       }
       if (nearest) {
         if (nearest.isDestroyed) { showMessage('大破した車両には乗れません'); return; }
-        nearest.doorOpenTimer = 45; state.emoteType = 0;
+        state.emoteType = 0;
         if (nearest.driver) {
           const npcH = nearest.driver; nearest.root.remove(npcH.group); scene.add(npcH.group);
-          const ePos = new THREE.Vector3(-2.0, 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), nearest.root.rotation.y);
+          const ePos = new THREE.Vector3(-1.8, 0.4, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), nearest.root.rotation.y);
           npcH.group.position.copy(nearest.root.position).add(ePos); npcH.group.scale.setScalar(1);
           const tDir = new THREE.Vector3(-0.34, 0.24, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), nearest.root.rotation.y);
           state.thrownNpcs.push({ human: npcH, vel: tDir, life: 180 });
@@ -242,14 +302,25 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
           spawnCashDrop(npcH.group.position, 150);
           showMessage(`${nearest.name} を強奪！（現金ドロップ）`);
         }
-        state.currentCar = nearest; state.isDriving = true; playerHuman.group.visible = false;
+        state.currentCar = nearest; state.isDriving = true;
         state.aimPitch = 0; state.aimYawOffset = 0;
+
+        if (nearest.isBike) {
+          // バイクに乗る時はライダーとしてシートに跨がる
+          scene.remove(playerHuman.group);
+          nearest.root.add(playerHuman.group);
+          playerHuman.group.position.set(0, 0.18, 0.18);
+          playerHuman.group.rotation.set(0, 0, 0);
+          playerHuman.group.scale.setScalar(0.85);
+          playerHuman.group.visible = true;
+        } else {
+          playerHuman.group.visible = false;
+        }
         document.getElementById('statusText').innerText = `DRIVING // ${state.currentCar.name}`;
       }
     }
   }
 
-  // ジャイロ＆ポインターロック入力設定
   const gyroBtn = document.getElementById('gyroBtn');
   gyroBtn.addEventListener('click', async () => {
     if (!state.gyroEnabled) {
@@ -272,14 +343,14 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
   });
 
   window.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === renderer.domElement && !state.shopOpen) {
+    if (document.pointerLockElement === renderer.domElement && !state.shopOpen && !state.customOpen) {
       if (!state.isDriving) {
         playerHuman.group.rotation.y -= e.movementX * 0.0028;
         state.aimPitch = THREE.MathUtils.clamp(state.aimPitch - e.movementY * 0.0028, -0.65, 0.75);
       } else {
         state.aimYawOffset = THREE.MathUtils.clamp(state.aimYawOffset - e.movementX * 0.0028, -1.2, 1.2);
       }
-    } else if (!state.gyroEnabled && !state.isDriving && !state.shopOpen) {
+    } else if (!state.gyroEnabled && !state.isDriving && !state.shopOpen && !state.customOpen) {
       state.aimYawOffset = -((e.clientX / window.innerWidth) * 2 - 1) * 0.5;
       state.aimPitch = -((e.clientY / window.innerHeight) * 2 - 1) * 0.45;
     }
@@ -298,7 +369,7 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
   window.addEventListener('keyup', (e) => { state.keys[e.code] = false; if (e.code === 'Space') state.isFiring = false; });
 
   window.addEventListener('mousedown', (e) => {
-    if (e.target.tagName !== 'BUTTON' && !state.shopOpen) {
+    if (e.target.tagName !== 'BUTTON' && !state.shopOpen && !state.customOpen) {
       state.isFiring = true;
       if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
         renderer.domElement.requestPointerLock();
@@ -329,6 +400,6 @@ export function setupGameLogic(scene, camera, renderer, buildings, allCars, play
 
   return {
     state, addMoney, showMessage, checkBuildingCollision,
-    spawnCashDrop, spawnParticles, shootGun, damageCar, shopModal, msgBanner
+    spawnCashDrop, spawnParticles, shootGun, damageCar, shopModal, customModal, msgBanner
   };
 }
