@@ -256,7 +256,7 @@ export function createHuman(shirtColor, pantsColor = 0x1e293b, hasGun = false) {
   return { group: root, bodyPivot, armL, armR, legL, legR, pistolMesh, rifleMesh, rpgMesh, muzzleFlash };
 }
 
-// 車両生成（car1: car.glb, car2: car2.glb ランボルギーニ の2種類）
+// 車両生成（car1: car.glb, car2: car2.glb ランボルギーニ）
 const texLoader = new THREE.TextureLoader();
 const carColorMap = texLoader.load('./colormap.png');
 carColorMap.flipY = false;
@@ -334,19 +334,38 @@ export function createCarObject(scene, modelKey, x, z, rotY, hasDriver) {
       clone.scale.set(1.9, 1.9, 1.9);
     }
 
+    clone.updateMatrixWorld(true);
+    const carRotationY = clone.rotation.y;
+    const wheelMeshes = [];
     clone.traverse((child) => {
-      if (child.name && child.name.toLowerCase().includes('wheel')) {
-        if (child.name.toLowerCase().includes('front')) {
-          const sp = new THREE.Group();
-          sp.position.copy(child.position);
-          child.position.set(0, 0, 0);
-          child.parent.add(sp);
-          sp.add(child);
-          frontWheelPivots.push(sp);
-        }
-        wheels.push(child);
+      if (child.isMesh && child.name && child.name.toLowerCase().includes('wheel')) {
+        wheelMeshes.push(child);
       }
     });
+
+    wheelMeshes.forEach((child) => {
+      const wheelPivot = new THREE.Group();
+      const box = new THREE.Box3().setFromObject(child);
+      const center = box.getCenter(new THREE.Vector3());
+      child.parent.worldToLocal(center);
+      wheelPivot.position.copy(center);
+
+      child.parent.add(wheelPivot);
+      child.position.sub(center);
+      wheelPivot.add(child);
+
+      if (child.name.toLowerCase().includes('front')) {
+        const steerPivot = new THREE.Group();
+        steerPivot.position.copy(wheelPivot.position);
+        wheelPivot.position.set(0, 0, 0);
+        wheelPivot.parent.add(steerPivot);
+        steerPivot.add(wheelPivot);
+        frontWheelPivots.push(steerPivot);
+      }
+
+      wheels.push({ mesh: wheelPivot, isRotated90: Math.abs(carRotationY - Math.PI / 2) < 0.1 });
+    });
+
     mainBody.add(clone);
   }
 
